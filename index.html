@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Living Code Portrait</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <header class="app-header">
+      <div class="brand">
+        <span class="brand-glyph" aria-hidden="true">{&nbsp;}</span>
+        <div>
+          <h1 class="brand-title">Living Code Portrait</h1>
+          <p class="brand-subtitle">Transform your photograph into living neon code art</p>
+        </div>
+      </div>
+      <div class="format-badge" aria-label="Default canvas aspect ratio">
+        <span class="badge-dot" aria-hidden="true"></span>
+        <span>9:16 Reels Format</span>
+      </div>
+    </header>
+
+    <main class="workspace">
+      <!-- Center 9:16 Vertical Portrait Stage -->
+      <section class="stage-section" aria-label="Portrait Canvas Stage">
+        <div class="stage-frame">
+          <span class="corner corner-tl" aria-hidden="true"></span>
+          <span class="corner corner-tr" aria-hidden="true"></span>
+          <span class="corner corner-bl" aria-hidden="true"></span>
+          <span class="corner corner-br" aria-hidden="true"></span>
+
+          <canvas
+            id="portraitCanvas"
+            class="portrait-canvas"
+            width="1080"
+            height="1920"
+            aria-label="Living Code Portrait 9 by 16 vertical canvas"
+          ></canvas>
+
+          <div id="emptyState" class="stage-empty-state">
+            <div class="empty-code-preview" aria-hidden="true">01 @ # * + %</div>
+            <p class="empty-title">9:16 Portrait Stage Ready</p>
+            <p class="empty-hint">Upload your photograph to generate your code portrait</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- Futuristic Control Panel -->
+      <aside class="controls-panel" aria-label="Portrait Controls">
+        <div class="panel-section">
+          <h2 class="panel-heading">1. Source Photo</h2>
+          <label for="photoUpload" class="upload-btn">
+            <span class="btn-icon" aria-hidden="true">&#8679;</span>
+            <span>Upload Photograph</span>
+          </label>
+          <input
+            type="file"
+            id="photoUpload"
+            class="sr-only"
+            accept="image/*"
+          />
+          <p id="fileNameDisplay" class="file-status">No photograph selected yet</p>
+        </div>
+
+        <div class="panel-section">
+          <h2 class="panel-heading">2. Visual &amp; Motion Tuning</h2>
+
+          <div class="control-group">
+            <div class="control-label-row">
+              <label for="speedSlider">Animation Speed</label>
+              <span id="speedValue" class="control-value value-green">50%</span>
+            </div>
+            <input
+              type="range"
+              id="speedSlider"
+              class="neon-slider slider-green"
+              min="1"
+              max="100"
+              value="50"
+            />
+          </div>
+
+          <div class="control-group">
+            <div class="control-label-row">
+              <label for="brightnessSlider">Brightness</label>
+              <span id="brightnessValue" class="control-value value-pink">100%</span>
+            </div>
+            <input
+              type="range"
+              id="brightnessSlider"
+              class="neon-slider slider-pink"
+              min="50"
+              max="200"
+              value="100"
+            />
+          </div>
+
+          <div class="control-group">
+            <div class="control-label-row">
+              <label for="densitySlider">Character Density</label>
+              <span id="densityValue" class="control-value value-purple">60%</span>
+            </div>
+            <input
+              type="range"
+              id="densitySlider"
+              class="neon-slider slider-purple"
+              min="10"
+              max="100"
+              value="60"
+            />
+          </div>
+        </div>
+
+        <div class="panel-section">
+          <h2 class="panel-heading">3. Playback &amp; Export</h2>
+
+          <div class="playback-row">
+            <button type="button" id="playBtn" class="btn btn-play">
+              <span aria-hidden="true">&#9654;</span>
+              <span>Play</span>
+            </button>
+            <button type="button" id="pauseBtn" class="btn btn-pause">
+              <span aria-hidden="true">&#10074;&#10074;</span>
+              <span>Pause</span>
+            </button>
+          </div>
+
+          <button type="button" id="exportBtn" class="btn btn-export">
+            <span aria-hidden="true">&#9673;</span>
+            <span>Export Video</span>
+          </button>
+        </div>
+
+        <div class="panel-footer">
+          <span class="status-pill">UI Ready &bull; 1080 &times; 1920</span>
+        </div>
+      </aside>
+    </main>
+  </div>
+</body>
+</html>
+

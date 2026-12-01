@@ -1,7 +1,7 @@
 /**
- * Living Code Portrait — Phase 6 Main Controller
- * Connects photo loading, real-time animation, interactive sliders, Play/Pause,
- * and 1080 x 1920 Canvas Video Export.
+ * Living Code Portrait — Reel Controller
+ * Connects photo loading, dense ASCII rendering, editable Reel text overlays,
+ * Play/Pause, live sliders, and 1080 x 1920 Canvas Video Export.
  */
 
 (function () {
@@ -21,6 +21,10 @@
   const brightnessValue = document.getElementById("brightnessValue");
   const densitySlider = document.getElementById("densitySlider");
   const densityValue = document.getElementById("densityValue");
+
+  const headingInput = document.getElementById("headingInput");
+  const subtitleInput = document.getElementById("subtitleInput");
+  const toggleOverlayText = document.getElementById("toggleOverlayText");
 
   const playBtn = document.getElementById("playBtn");
   const pauseBtn = document.getElementById("pauseBtn");
@@ -102,7 +106,6 @@
       playBtn.classList.toggle("is-active", isPlaying && hasPortrait);
     }
     if (pauseBtn) {
-      // Prevent pausing mid-recording so the exported video has zero frozen frames
       pauseBtn.disabled = !hasPortrait || recording;
       pauseBtn.classList.toggle("is-active", !isPlaying && hasPortrait);
     }
@@ -111,13 +114,6 @@
     }
     if (uploadBtnLabel) {
       uploadBtnLabel.classList.toggle("is-disabled", recording);
-    }
-    if (exportBtn) {
-      exportBtn.disabled = !hasPortrait;
-      exportBtn.classList.toggle("is-recording", recording);
-    }
-    if (photoUpload) {
-      photoUpload.disabled = recording;
     }
     if (exportBtn) {
       exportBtn.disabled = !hasPortrait;
@@ -138,7 +134,15 @@
     return Number(densitySlider ? densitySlider.value : 60);
   }
 
-  function renderFrozenFrame() {
+  function getOverlayOptions() {
+    return {
+      visible: toggleOverlayText ? toggleOverlayText.checked : true,
+      heading: headingInput ? headingInput.value : "And somehow",
+      subtitle: subtitleInput ? subtitleInput.value : "it turned interesting..",
+    };
+  }
+
+  function renderCurrentFrame() {
     if (!portraitData || !canvas || !window.PortraitRenderer) {
       return;
     }
@@ -146,8 +150,7 @@
       canvas,
       portraitData,
       animationTime,
-      0,
-      { brightness: getBrightnessPercent() }
+      getOverlayOptions()
     );
   }
 
@@ -169,21 +172,11 @@
       lastTimestamp = timestamp;
     }
 
-    // Clamp deltaTime so switching browser tabs never causes a sudden jump
     const rawDelta = Math.min(0.05, Math.max(0, (timestamp - lastTimestamp) / 1000));
     lastTimestamp = timestamp;
+    animationTime += rawDelta * getSpeedMultiplier();
 
-    const scaledDelta = rawDelta * getSpeedMultiplier();
-    animationTime += scaledDelta;
-
-    window.PortraitRenderer.renderAnimatedFrame(
-      canvas,
-      portraitData,
-      animationTime,
-      scaledDelta,
-      { brightness: getBrightnessPercent() }
-    );
-
+    renderCurrentFrame();
     animationFrameId = requestAnimationFrame(animationLoop);
   }
 
@@ -192,13 +185,12 @@
       return;
     }
 
-    // Guarantee only a single requestAnimationFrame loop can run
     stopAnimationLoop();
     isPlaying = true;
     updateControlStates();
 
     if (!isRecordingActive()) {
-      updateStatus(`Playing • ${portraitData.cells.length.toLocaleString()} chars`);
+      updateStatus(`Playing • ${portraitData.totalChars.toLocaleString()} chars`);
     }
 
     animationFrameId = requestAnimationFrame(animationLoop);
@@ -214,7 +206,7 @@
     updateControlStates();
 
     if (portraitData) {
-      updateStatus(`Paused • ${portraitData.cells.length.toLocaleString()} chars`);
+      updateStatus(`Paused • ${portraitData.totalChars.toLocaleString()} chars`);
     }
   }
 
@@ -224,14 +216,14 @@
     }
     if (exportBtnLabel) {
       exportBtnLabel.textContent = recording
-        ? `Stop Recording (${formatDuration(elapsedSeconds || 0)})`
+        ? `Stop (${formatDuration(elapsedSeconds || 0)})`
         : "Export Video";
     }
   }
 
   function handleExportClick() {
     if (!portraitData || !canvas) {
-      setExportStatus("Upload or load a portrait before exporting.", "is-error");
+      setExportStatus("Load a portrait before exporting.", "is-error");
       return;
     }
 
@@ -246,19 +238,17 @@
       return;
     }
 
-    // Ensure animation is actively running and draw a fresh frame immediately
-    // so the video stream starts with a full glowing portrait (no black frames)
     if (!isPlaying) {
       playAnimation();
     }
-    renderFrozenFrame();
+    renderCurrentFrame();
 
     const started = window.VideoExporter.startRecording(canvas, {
       onStart(info) {
         setExportButtonAppearance(true, 0);
         updateControlStates();
         setExportStatus(
-          `Recording 1080×1920 (${info.extension.toUpperCase()}) — click Stop when ready`,
+          `Recording 1080×1920 (${info.extension.toUpperCase()}) — click Stop to save`,
           "is-recording"
         );
         updateStatus("● Recording 00:00 • 1080×1920", true);
@@ -279,7 +269,7 @@
         if (portraitData) {
           const stateLabel = isPlaying ? "Playing" : "Paused";
           updateStatus(
-            `${stateLabel} • ${portraitData.cells.length.toLocaleString()} chars`
+            `${stateLabel} • ${portraitData.totalChars.toLocaleString()} chars`
           );
         }
       },
@@ -291,25 +281,24 @@
         if (portraitData) {
           const stateLabel = isPlaying ? "Playing" : "Paused";
           updateStatus(
-            `${stateLabel} • ${portraitData.cells.length.toLocaleString()} chars`
+            `${stateLabel} • ${portraitData.totalChars.toLocaleString()} chars`
           );
         }
       },
     });
 
     if (started) {
-      // Paint immediately after MediaRecorder starts so frame 0 is populated
-      renderFrozenFrame();
+      renderCurrentFrame();
     }
   }
 
-  function rebuildPortraitGrid(autoPlay) {
+  function rebuildPortrait(autoPlay) {
     if (!currentImage || !canvas || !window.PortraitRenderer) {
       return;
     }
 
     const density = getDensityPercent();
-    const existingRain = portraitData ? portraitData.rainDrops : null;
+    const brightness = getBrightnessPercent();
 
     try {
       portraitData = window.PortraitRenderer.createPortraitData(
@@ -317,10 +306,10 @@
         canvas.width,
         canvas.height,
         density,
-        existingRain
+        brightness
       );
       hideStageMessage();
-      renderFrozenFrame();
+      renderCurrentFrame();
 
       if (autoPlay && !isPlaying) {
         playAnimation();
@@ -328,7 +317,7 @@
         updateControlStates();
         if (!isRecordingActive()) {
           const label = isPlaying ? "Playing" : "Paused";
-          updateStatus(`${label} • ${portraitData.cells.length.toLocaleString()} chars`);
+          updateStatus(`${label} • ${portraitData.totalChars.toLocaleString()} chars`);
         }
       }
     } catch (error) {
@@ -346,7 +335,7 @@
       if (error && error.name === "SecurityError") {
         showStageMessage(
           "Local Server Required",
-          "Run a local server (e.g. python3 -m http.server) or use Upload Photograph to select an image."
+          "Run a local server (e.g. python3 -m http.server) or use Upload Photo."
         );
         updateStatus("Pixel Read Blocked (file://)");
       } else {
@@ -372,13 +361,13 @@
       animationTime = 0;
 
       if (fileNameDisplay) {
-        fileNameDisplay.textContent = `Loaded: ${displayName} (${img.naturalWidth}×${img.naturalHeight})`;
+        fileNameDisplay.textContent = `Photo: ${displayName} (${img.naturalWidth}×${img.naturalHeight})`;
       }
       if (!isRecordingActive()) {
-        setExportStatus("Ready to export 1080×1920 video", "");
+        setExportStatus("1080×1920 Reel Export Ready", "");
       }
 
-      rebuildPortraitGrid(true);
+      rebuildPortrait(true);
     };
 
     img.onerror = function () {
@@ -454,16 +443,20 @@
     if (brightnessValue && brightnessSlider) {
       brightnessValue.textContent = `${brightnessSlider.value}%`;
     }
-    if (!isPlaying && portraitData) {
-      renderFrozenFrame();
-    }
+    rebuildPortrait(false);
   }
 
   function handleDensityInput() {
     if (densityValue && densitySlider) {
       densityValue.textContent = `${densitySlider.value}%`;
     }
-    rebuildPortraitGrid(false);
+    rebuildPortrait(false);
+  }
+
+  function handleOverlayInput() {
+    if (!isPlaying && portraitData) {
+      renderCurrentFrame();
+    }
   }
 
   function handleVisibilityChange() {
@@ -491,18 +484,25 @@
       densitySlider.addEventListener("input", handleDensityInput);
     }
 
+    if (headingInput) {
+      headingInput.addEventListener("input", handleOverlayInput);
+    }
+    if (subtitleInput) {
+      subtitleInput.addEventListener("input", handleOverlayInput);
+    }
+    if (toggleOverlayText) {
+      toggleOverlayText.addEventListener("change", handleOverlayInput);
+    }
+
     if (playBtn) {
       playBtn.addEventListener("click", playAnimation);
     }
-
     if (pauseBtn) {
       pauseBtn.addEventListener("click", pauseAnimation);
     }
-
     if (exportBtn) {
       exportBtn.addEventListener("click", handleExportClick);
     }
-
     if (photoUpload) {
       photoUpload.addEventListener("change", handleFileSelected);
     }

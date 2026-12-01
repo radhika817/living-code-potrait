@@ -1,122 +1,150 @@
 <!DOCTYPE html>
 <html lang="en">
-
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Living Code Portrait</title>
   <link rel="stylesheet" href="style.css" />
 </head>
-
 <body>
-  <div class="app-shell">
-    <header class="app-header">
-      <div class="brand">
-        <span class="brand-glyph" aria-hidden="true">{&nbsp;}</span>
-        <div>
-          <h1 class="brand-title">Living Code Portrait</h1>
-          <p class="brand-subtitle">Transform your photograph into living neon code art</p>
+  <div class="reel-app">
+    <!-- Full-Screen Immersive 9:16 Reel Canvas Stage -->
+    <main class="reel-stage" aria-label="Instagram Reel Code Portrait Stage">
+      <div class="reel-canvas-wrap">
+        <canvas
+          id="portraitCanvas"
+          class="portrait-canvas"
+          width="1080"
+          height="1920"
+          aria-label="Living Code Portrait 1080 by 1920 vertical Reel canvas"
+        ></canvas>
+
+        <div id="emptyState" class="stage-empty-state">
+          <div class="empty-code-preview" aria-hidden="true">01 @ # % &amp; * + =</div>
+          <p class="empty-title">Loading Portrait...</p>
+          <p class="empty-hint">Upload your photograph to generate your code portrait</p>
         </div>
       </div>
-      <div class="format-badge" aria-label="Default canvas aspect ratio">
-        <span class="badge-dot" aria-hidden="true"></span>
-        <span>9:16 Reels Format</span>
-      </div>
-    </header>
+    </main>
 
-    <main class="workspace">
-      <!-- Center 9:16 Vertical Portrait Stage -->
-      <section class="stage-section" aria-label="Portrait Canvas Stage">
-        <div class="stage-frame">
-          <span class="corner corner-tl" aria-hidden="true"></span>
-          <span class="corner corner-tr" aria-hidden="true"></span>
-          <span class="corner corner-bl" aria-hidden="true"></span>
-          <span class="corner corner-br" aria-hidden="true"></span>
-
-          <canvas id="portraitCanvas" class="portrait-canvas" width="1080" height="1920"
-            aria-label="Living Code Portrait 9 by 16 vertical canvas"></canvas>
-
-          <div id="emptyState" class="stage-empty-state">
-            <div class="empty-code-preview" aria-hidden="true">01 @ # * + %</div>
-            <p class="empty-title">9:16 Portrait Stage Ready</p>
-            <p class="empty-hint">Upload your photograph to generate your code portrait</p>
-          </div>
-        </div>
-      </section>
-
-      <!-- Futuristic Control Panel -->
-      <aside class="controls-panel" aria-label="Portrait Controls">
-        <div class="panel-section">
-          <h2 class="panel-heading">1. Source Photo</h2>
+    <!-- Horizontal Bottom Editing Toolbar -->
+    <footer class="bottom-toolbar" aria-label="Portrait Editing Controls">
+      <div class="toolbar-row">
+        <!-- Photo Upload -->
+        <div class="tool-item tool-upload">
           <label for="photoUpload" class="upload-btn">
-            <span class="btn-icon" aria-hidden="true">&#8679;</span>
-            <span>Upload Photograph</span>
+            <span aria-hidden="true">&#8679;</span>
+            <span>Upload Photo</span>
           </label>
-          <input type="file" id="photoUpload" class="sr-only" accept="image/*" />
-          <p id="fileNameDisplay" class="file-status">No photograph selected yet</p>
+          <input
+            type="file"
+            id="photoUpload"
+            class="sr-only"
+            accept="image/*"
+          />
         </div>
 
-        <div class="panel-section">
-          <h2 class="panel-heading">2. Visual &amp; Motion Tuning</h2>
-
-          <div class="control-group">
-            <div class="control-label-row">
-              <label for="speedSlider">Animation Speed</label>
-              <span id="speedValue" class="control-value value-green">50%</span>
-            </div>
-            <input type="range" id="speedSlider" class="neon-slider slider-green" min="1" max="100" value="50" />
+        <!-- Sliders -->
+        <div class="tool-item tool-slider">
+          <div class="slider-meta">
+            <label for="speedSlider">Speed</label>
+            <span id="speedValue" class="control-value value-green">50%</span>
           </div>
-
-          <div class="control-group">
-            <div class="control-label-row">
-              <label for="brightnessSlider">Brightness</label>
-              <span id="brightnessValue" class="control-value value-pink">100%</span>
-            </div>
-            <input type="range" id="brightnessSlider" class="neon-slider slider-pink" min="50" max="200" value="100" />
-          </div>
-
-          <div class="control-group">
-            <div class="control-label-row">
-              <label for="densitySlider">Character Density</label>
-              <span id="densityValue" class="control-value value-purple">60%</span>
-            </div>
-            <input type="range" id="densitySlider" class="neon-slider slider-purple" min="10" max="100" value="60" />
-          </div>
+          <input
+            type="range"
+            id="speedSlider"
+            class="neon-slider slider-green"
+            min="1"
+            max="100"
+            value="50"
+          />
         </div>
 
-        <div class="panel-section">
-          <h2 class="panel-heading">3. Playback &amp; Export</h2>
-
-          <div class="playback-row">
-            <button type="button" id="playBtn" class="btn btn-play">
-              <span aria-hidden="true">&#9654;</span>
-              <span>Play</span>
-            </button>
-            <button type="button" id="pauseBtn" class="btn btn-pause">
-              <span aria-hidden="true">&#10074;&#10074;</span>
-              <span>Pause</span>
-            </button>
+        <div class="tool-item tool-slider">
+          <div class="slider-meta">
+            <label for="brightnessSlider">Brightness</label>
+            <span id="brightnessValue" class="control-value value-pink">100%</span>
           </div>
+          <input
+            type="range"
+            id="brightnessSlider"
+            class="neon-slider slider-pink"
+            min="50"
+            max="200"
+            value="100"
+          />
+        </div>
 
+        <div class="tool-item tool-slider">
+          <div class="slider-meta">
+            <label for="densitySlider">Density</label>
+            <span id="densityValue" class="control-value value-purple">60%</span>
+          </div>
+          <input
+            type="range"
+            id="densitySlider"
+            class="neon-slider slider-purple"
+            min="10"
+            max="100"
+            value="60"
+          />
+        </div>
+
+        <!-- Editable Reel Text Overlay -->
+        <div class="tool-item tool-text-group" aria-label="Reel Text Overlay Controls">
+          <input
+            type="text"
+            id="headingInput"
+            class="text-input"
+            value="And somehow"
+            placeholder="Top heading"
+            aria-label="Top heading text"
+            maxlength="40"
+          />
+          <input
+            type="text"
+            id="subtitleInput"
+            class="text-input"
+            value="it turned interesting.."
+            placeholder="Subtitle"
+            aria-label="Subtitle text"
+            maxlength="50"
+          />
+          <label class="toggle-chip" for="toggleOverlayText">
+            <input type="checkbox" id="toggleOverlayText" checked />
+            <span>Text</span>
+          </label>
+        </div>
+
+        <!-- Playback & Export -->
+        <div class="tool-item tool-actions">
+          <button type="button" id="playBtn" class="btn btn-play">
+            <span aria-hidden="true">&#9654;</span>
+            <span>Play</span>
+          </button>
+          <button type="button" id="pauseBtn" class="btn btn-pause">
+            <span aria-hidden="true">&#10074;&#10074;</span>
+            <span>Pause</span>
+          </button>
           <button type="button" id="exportBtn" class="btn btn-export">
             <span id="exportBtnIcon" aria-hidden="true">&#9673;</span>
             <span id="exportBtnLabel">Export Video</span>
           </button>
-          <p id="exportStatus" class="file-status export-status" aria-live="polite">
-            Ready to export 1080&times;1920 video
-          </p>
         </div>
+      </div>
 
-        <div class="panel-footer">
-          <span id="statusPill" class="status-pill">UI Ready &bull; 1080 &times; 1920</span>
-        </div>
-      </aside>
-    </main>
+      <div class="toolbar-status-bar">
+        <span id="fileNameDisplay" class="status-text">Loading input/myphoto.jpg...</span>
+        <span id="exportStatus" class="status-text export-status" aria-live="polite">
+          1080&times;1920 Reel Export Ready
+        </span>
+        <span id="statusPill" class="status-pill">Ready &bull; 1080&times;1920</span>
+      </div>
+    </footer>
   </div>
 
   <script defer src="js/portrait.js"></script>
   <script defer src="js/exporter.js"></script>
   <script defer src="js/main.js"></script>
 </body>
-
 </html>

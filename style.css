@@ -1,5 +1,5 @@
 /* ==========================================================================
-   Living Code Portrait — Phase 1 Stylesheet
+   Living Code Portrait — Stylesheet
    Black futuristic theme with neon green, pink, purple, and white accents
    ========================================================================== */
 
@@ -318,6 +318,21 @@ body {
   transform: translateY(0);
 }
 
+.upload-btn.is-disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+  pointer-events: none;
+  transform: none;
+  box-shadow: none;
+}
+
+.btn:focus-visible,
+.neon-slider:focus-visible,
+.upload-btn:focus-visible {
+  outline: 2px solid var(--neon-green);
+  outline-offset: 2px;
+}
+
 .btn-icon {
   font-size: 1.05rem;
   line-height: 1;
@@ -486,6 +501,13 @@ body {
   box-shadow: 0 0 18px rgba(255, 255, 255, 0.24);
 }
 
+.btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+  transform: none;
+  box-shadow: none;
+}
+
 .btn-export {
   width: 100%;
   padding: 13px 16px;
@@ -494,58 +516,81 @@ body {
   box-shadow: 0 0 22px rgba(255, 46, 151, 0.32);
 }
 
-.btn-export:hover {
-  box-shadow: 0 0 30px rgba(255, 46, 151, 0.52);
-}
-
-.panel-footer {
-  display: flex;
-  justify-content: center;
-  padding-top: 4px;
-}
-
-.status-pill {
-  font-family: var(--font-mono);
-  font-size: 0.74rem;
-  color: var(--text-muted);
-  padding: 5px 12px;
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.04);
-  border: 1px solid rgba(255, 255, 255, 0.08);
-}
-
-/* Responsive Breakpoints */
-@media (max-width: 900px) {
-  .workspace {
-    grid-template-columns: 1fr;
-    justify-items: center;
+  .btn-export:hover:not(:disabled) {
+    box-shadow: 0 0 30px rgba(255, 46, 151, 0.52);
   }
 
-  .stage-frame {
-    height: min(68vh, 600px);
+  .btn-export.is-recording {
+    background: linear-gradient(135deg, #ff1e56, var(--neon-pink));
+    border: 1px solid rgba(255, 255, 255, 0.55);
+    box-shadow: 0 0 26px rgba(255, 30, 86, 0.65);
   }
 
-  .controls-panel {
-    width: 100%;
-    max-width: 480px;
-  }
-}
-
-@media (max-width: 560px) {
-  .app-shell {
-    padding: 14px;
-    gap: 16px;
+  .export-status.is-recording {
+    color: var(--neon-pink);
   }
 
-  .app-header {
-    flex-direction: column;
-    align-items: flex-start;
+  .export-status.is-success {
+    color: var(--neon-green);
   }
 
-  .stage-frame {
-    width: 100%;
-    max-width: 340px;
-    height: auto;
+  .export-status.is-error {
+    color: #ff6b81;
   }
-}
 
+  .status-pill.is-recording {
+    color: var(--neon-pink);
+    border-color: rgba(255, 46, 151, 0.55);
+    background: rgba(255, 46, 151, 0.12);
+  }
+
+  .panel-footer {
+    display: flex;
+    justify-content: center;
+    padding-top: 4px;
+  }
+
+  .status-pill {
+    font-family: var(--font-mono);
+    font-size: 0.74rem;
+    color: var(--text-muted);
+    padding: 5px 12px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.04);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+  }
+
+  /* Responsive Breakpoints */
+  @media (max-width: 900px) {
+    .workspace {
+      grid-template-columns: 1fr;
+      justify-items: center;
+    }
+
+    .stage-frame {
+      height: min(68vh, 600px);
+    }
+
+    .controls-panel {
+      width: 100%;
+      max-width: 480px;
+    }
+  }
+
+  @media (max-width: 560px) {
+    .app-shell {
+      padding: 14px;
+      gap: 16px;
+    }
+
+    .app-header {
+      flex-direction: column;
+      align-items: flex-start;
+    }
+
+    .stage-frame {
+      width: 100%;
+      max-width: 340px;
+      height: auto;
+    }
+  }

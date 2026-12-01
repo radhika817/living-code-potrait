@@ -1,11 +1,13 @@
 <!DOCTYPE html>
 <html lang="en">
+
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Living Code Portrait</title>
   <link rel="stylesheet" href="style.css" />
 </head>
+
 <body>
   <div class="app-shell">
     <header class="app-header">
@@ -31,13 +33,8 @@
           <span class="corner corner-bl" aria-hidden="true"></span>
           <span class="corner corner-br" aria-hidden="true"></span>
 
-          <canvas
-            id="portraitCanvas"
-            class="portrait-canvas"
-            width="1080"
-            height="1920"
-            aria-label="Living Code Portrait 9 by 16 vertical canvas"
-          ></canvas>
+          <canvas id="portraitCanvas" class="portrait-canvas" width="1080" height="1920"
+            aria-label="Living Code Portrait 9 by 16 vertical canvas"></canvas>
 
           <div id="emptyState" class="stage-empty-state">
             <div class="empty-code-preview" aria-hidden="true">01 @ # * + %</div>
@@ -55,12 +52,7 @@
             <span class="btn-icon" aria-hidden="true">&#8679;</span>
             <span>Upload Photograph</span>
           </label>
-          <input
-            type="file"
-            id="photoUpload"
-            class="sr-only"
-            accept="image/*"
-          />
+          <input type="file" id="photoUpload" class="sr-only" accept="image/*" />
           <p id="fileNameDisplay" class="file-status">No photograph selected yet</p>
         </div>
 
@@ -72,14 +64,7 @@
               <label for="speedSlider">Animation Speed</label>
               <span id="speedValue" class="control-value value-green">50%</span>
             </div>
-            <input
-              type="range"
-              id="speedSlider"
-              class="neon-slider slider-green"
-              min="1"
-              max="100"
-              value="50"
-            />
+            <input type="range" id="speedSlider" class="neon-slider slider-green" min="1" max="100" value="50" />
           </div>
 
           <div class="control-group">
@@ -87,14 +72,7 @@
               <label for="brightnessSlider">Brightness</label>
               <span id="brightnessValue" class="control-value value-pink">100%</span>
             </div>
-            <input
-              type="range"
-              id="brightnessSlider"
-              class="neon-slider slider-pink"
-              min="50"
-              max="200"
-              value="100"
-            />
+            <input type="range" id="brightnessSlider" class="neon-slider slider-pink" min="50" max="200" value="100" />
           </div>
 
           <div class="control-group">
@@ -102,14 +80,7 @@
               <label for="densitySlider">Character Density</label>
               <span id="densityValue" class="control-value value-purple">60%</span>
             </div>
-            <input
-              type="range"
-              id="densitySlider"
-              class="neon-slider slider-purple"
-              min="10"
-              max="100"
-              value="60"
-            />
+            <input type="range" id="densitySlider" class="neon-slider slider-purple" min="10" max="100" value="60" />
           </div>
         </div>
 
@@ -128,9 +99,12 @@
           </div>
 
           <button type="button" id="exportBtn" class="btn btn-export">
-            <span aria-hidden="true">&#9673;</span>
-            <span>Export Video</span>
+            <span id="exportBtnIcon" aria-hidden="true">&#9673;</span>
+            <span id="exportBtnLabel">Export Video</span>
           </button>
+          <p id="exportStatus" class="file-status export-status" aria-live="polite">
+            Ready to export 1080&times;1920 video
+          </p>
         </div>
 
         <div class="panel-footer">
@@ -141,7 +115,8 @@
   </div>
 
   <script defer src="js/portrait.js"></script>
+  <script defer src="js/exporter.js"></script>
   <script defer src="js/main.js"></script>
 </body>
-</html>
 
+</html>

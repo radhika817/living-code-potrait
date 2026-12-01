@@ -125,331 +125,363 @@
   /**
    * Read pixels once and build a reusable portrait dataset for smooth animation.
    */
-  function createPortraitData(image, canvasWidth, canvasHeight, density) {
-    if (!offscreenCtx) {
-      throw new Error("Offscreen 2D canvas context is not available.");
+    function createPortraitData(
+      image,
+      canvasWidth,
+      canvasHeight,
+      density,
+      existingRainDrops
+    ) {
+      if (!offscreenCtx) {
+        throw new Error("Offscreen 2D canvas context is not available.");
+      }
+
+      const cellSize = densityToCellSize(density);
+      const bounds = fitImageToCanvas(
+        image.naturalWidth,
+        image.naturalHeight,
+        canvasWidth,
+        canvasHeight
+      );
+      const { drawWidth, drawHeight, offsetX, offsetY } = bounds;
+
+      offscreenCanvas.width = drawWidth;
+      offscreenCanvas.height = drawHeight;
+      offscreenCtx.fillStyle = "#000000";
+      offscreenCtx.fillRect(0, 0, drawWidth, drawHeight);
+      offscreenCtx.drawImage(image, 0, 0, drawWidth, drawHeight);
+
+      const pixels = offscreenCtx.getImageData(0, 0, drawWidth, drawHeight).data;
+      const cells = [];
+
+      for (let y = 0; y < drawHeight; y += cellSize) {
+        for (let x = 0; x < drawWidth; x += cellSize) {
+          let totalBrightness = 0;
+          let sampleCount = 0;
+
+          const maxRow = Math.min(drawHeight, y + cellSize);
+          const maxCol = Math.min(drawWidth, x + cellSize);
+
+          for (let py = y; py < maxRow; py += 1) {
+            const rowOffset = py * drawWidth;
+            for (let px = x; px < maxCol; px += 1) {
+              const i = (rowOffset + px) * 4;
+              const r = pixels[i];
+              const g = pixels[i + 1];
+              const b = pixels[i + 2];
+              const a = pixels[i + 3] / 255;
+
+              totalBrightness += (0.299 * r + 0.587 * g + 0.114 * b) * a;
+              sampleCount += 1;
+            }
+          }
+
+          const avgBrightness =
+            sampleCount > 0 ? totalBrightness / sampleCount : 0;
+          const rampIndex = brightnessToRampIndex(avgBrightness);
+
+          if (rampIndex > 0) {
+            const cx = offsetX + x + cellSize / 2;
+            const cy = offsetY + y + cellSize / 2;
+            const seed = getPositionSeed(cx, cy);
+
+            cells.push({
+              x: cx,
+              y: cy,
+              baseChar: ASCII_RAMP[rampIndex],
+              rampIndex,
+              brightness: avgBrightness,
+              normX: x / drawWidth,
+              normY: y / drawHeight,
+              seed,
+              phase: seed * Math.PI * 2,
+              flickerSpeed: 2.6 + seed * 5.2,
+              canMutate: seed > 0.62,
+            });
+          }
+        }
+      }
+
+      return {
+        cells,
+        cellSize,
+        bounds,
+        rainDrops:
+          Array.isArray(existingRainDrops) && existingRainDrops.length > 0
+            ? existingRainDrops
+            : createRainDrops(canvasWidth, canvasHeight),
+      };
     }
 
-    const cellSize = densityToCellSize(density);
-    const bounds = fitImageToCanvas(
-      image.naturalWidth,
-      image.naturalHeight,
-      canvasWidth,
-      canvasHeight
-    );
-    const { drawWidth, drawHeight, offsetX, offsetY } = bounds;
+    /**
+     * Pick the displayed character for a cell at the current animation time.
+     * Selected cells swap subtly between nearby-density programming characters
+     * so the face stays sharp and recognizable.
+     */
+    function getAnimatedChar(cell, time) {
+      if (!cell.canMutate || time === 0) {
+        return cell.baseChar;
+      }
 
-    offscreenCanvas.width = drawWidth;
-    offscreenCanvas.height = drawHeight;
-    offscreenCtx.fillStyle = "#000000";
-    offscreenCtx.fillRect(0, 0, drawWidth, drawHeight);
-    offscreenCtx.drawImage(image, 0, 0, drawWidth, drawHeight);
+      const tick = Math.floor(time * 3.6 + cell.seed * 23);
+      const flip = getPositionSeed(tick, cell.seed * 100);
 
-    const pixels = offscreenCtx.getImageData(0, 0, drawWidth, drawHeight).data;
-    const cells = [];
+      // Mutate only ~26% of ticks so the portrait remains clean and legible
+      if (flip < 0.74) {
+        return cell.baseChar;
+      }
 
-    for (let y = 0; y < drawHeight; y += cellSize) {
-      for (let x = 0; x < drawWidth; x += cellSize) {
-        let totalBrightness = 0;
-        let sampleCount = 0;
+      if (flip > 0.92) {
+        // Brief flash to a classic binary/code symbol near the cell's brightness
+        const poolIndex = Math.floor(
+          getPositionSeed(cell.seed * 57, tick) * CODE_SYMBOLS.length
+        );
+        const offsetIndex = Math.min(
+          ASCII_RAMP.length - 1,
+          Math.max(1, cell.rampIndex + (poolIndex % 3) - 1)
+        );
+        return offsetIndex === cell.rampIndex
+          ? CODE_SYMBOLS[poolIndex]
+          : ASCII_RAMP[offsetIndex];
+      }
 
-        const maxRow = Math.min(drawHeight, y + cellSize);
-        const maxCol = Math.min(drawWidth, x + cellSize);
+      const neighborOffset = flip > 0.83 ? 1 : -1;
+      const nextIndex = Math.min(
+        ASCII_RAMP.length - 1,
+        Math.max(1, cell.rampIndex + neighborOffset)
+      );
+      return ASCII_RAMP[nextIndex];
+    }
 
-        for (let py = y; py < maxRow; py += 1) {
-          const rowOffset = py * drawWidth;
-          for (let px = x; px < maxCol; px += 1) {
-            const i = (rowOffset + px) * 4;
-            const r = pixels[i];
-            const g = pixels[i + 1];
-            const b = pixels[i + 2];
-            const a = pixels[i + 3] / 255;
+    /**
+     * Compute animated neon color and opacity using flowing waves, subtle
+     * color movement, individual character flicker, and the Brightness control.
+     */
+      function getAnimatedCellColor(cell, time, brightnessFactor) {
+        // Flowing diagonal & horizontal light waves across the portrait
+        const waveA = Math.sin(cell.normY * 7.2 - time * 2.1 + cell.normX * 2.1);
+        const waveB = Math.cos(cell.normX * 4.6 + cell.normY * 2.8 - time * 1.4);
+        const flowWave = 0.65 * waveA + 0.35 * waveB;
 
-            totalBrightness += (0.299 * r + 0.587 * g + 0.114 * b) * a;
-            sampleCount += 1;
+        // Gentle color drift across neon green, pink, purple, and white
+        const hueDrift =
+          0.5 + 0.5 * Math.sin(time * 0.95 + cell.normY * 3.4 - cell.normX * 1.8);
+
+        // Individual subtle character flicker
+        const flickerSignal = Math.sin(time * cell.flickerSpeed + cell.phase);
+        let flickerDelta = 0;
+        if (flickerSignal > 0.92) {
+          flickerDelta = 0.14;
+        } else if (flickerSignal < -0.94) {
+          flickerDelta = -0.10;
+        }
+
+        // Smooth gamma brightness curve preserves facial shading at high/low settings
+        const rawNorm = cell.brightness / 255;
+        const gamma = 1 / brightnessFactor;
+        const curvedBrightness = Math.pow(rawNorm, gamma);
+
+        const baseLevel = curvedBrightness + (cell.seed - 0.5) * 0.08;
+        const level = Math.min(1, Math.max(0, baseLevel + flowWave * 0.085));
+
+        let rgb;
+        let alpha;
+
+        if (level < 0.30) {
+          const localT = level / 0.30;
+          rgb = mixRgb(NEON_COLORS.purple, NEON_COLORS.pink, hueDrift * 0.28);
+          alpha = 0.34 + 0.20 * localT;
+        } else if (level < 0.52) {
+          const localT = (level - 0.30) / 0.22;
+          rgb = mixRgb(
+            NEON_COLORS.purple,
+            NEON_COLORS.pink,
+            Math.min(1, localT + hueDrift * 0.22)
+          );
+          alpha = 0.54 + 0.20 * localT;
+        } else if (level < 0.78) {
+          const localT = (level - 0.52) / 0.26;
+          const greenBlend = Math.min(1, localT * 2.4);
+          const baseGreen = mixRgb(NEON_COLORS.pink, NEON_COLORS.green, greenBlend);
+          // Subtle cyan-white / pink shimmer along wave crests
+          rgb =
+            flowWave > 0.45
+              ? mixRgb(baseGreen, NEON_COLORS.white, (flowWave - 0.45) * 0.35)
+              : mixRgb(baseGreen, NEON_COLORS.pink, hueDrift * 0.12);
+          alpha = 0.74 + 0.20 * localT;
+        } else {
+          const localT = (level - 0.78) / 0.22;
+          rgb = mixRgb(NEON_COLORS.green, NEON_COLORS.white, localT);
+          alpha = 0.93 + 0.07 * localT;
+        }
+
+        const alphaScale = 0.55 + 0.45 * brightnessFactor;
+        const finalAlpha = Math.min(
+          1,
+      Math.max(0.10, (alpha + flowWave * 0.09 + flickerDelta) * alphaScale)
+        );
+
+        return `rgba(${rgb[0]}, ${rgb[1]}, ${rgb[2]}, ${finalAlpha.toFixed(3)})`;
+      }
+
+      /**
+       * Calculate how visible digital rain should be at (x, y) so it frames the
+       * portrait in the 9:16 space without hiding or cluttering the face.
+       */
+      function getRainMask(x, y, bounds) {
+        const centerX = bounds.offsetX + bounds.drawWidth / 2;
+        const centerY = bounds.offsetY + bounds.drawHeight * 0.46;
+        const rx = (x - centerX) / (bounds.drawWidth * 0.42);
+        const ry = (y - centerY) / (bounds.drawHeight * 0.46);
+        const dist = Math.hypot(rx, ry);
+
+        if (dist <= 0.88) {
+          return 0;
+        }
+        if (dist >= 1.38) {
+          return 1;
+        }
+        return (dist - 0.88) / 0.5;
+      }
+
+      /**
+       * Update and draw the background digital terminal rain streams.
+       */
+        function drawDigitalRain(
+          ctx,
+          canvasWidth,
+          canvasHeight,
+          portraitData,
+          time,
+          deltaTime,
+          brightnessFactor
+        ) {
+          const { rainDrops, bounds } = portraitData;
+          const rainAlphaScale = 0.55 + 0.45 * brightnessFactor;
+
+          ctx.font = '600 18px "JetBrains Mono", "Fira Code", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
+          ctx.textAlign = "center";
+          ctx.textBaseline = "middle";
+
+          for (let i = 0; i < rainDrops.length; i += 1) {
+            const drop = rainDrops[i];
+            drop.y += drop.speed * deltaTime;
+
+            const totalTrailHeight = drop.trailLength * drop.stepY;
+            if (drop.y - totalTrailHeight > canvasHeight) {
+              drop.y = -drop.stepY;
+            }
+
+            const [r, g, b] = drop.color;
+
+            for (let t = 0; t < drop.trailLength; t += 1) {
+              const charY = drop.y - t * drop.stepY;
+              if (charY < -20 || charY > canvasHeight + 20) {
+                continue;
+              }
+
+              const mask = getRainMask(drop.x, charY, bounds);
+              if (mask <= 0.02) {
+                continue;
+              }
+
+              const trailFade = 1 - t / drop.trailLength;
+              const alpha = Math.min(1, trailFade * 0.52 * mask * rainAlphaScale);
+              if (alpha < 0.03) {
+                continue;
+              }
+
+              const symSeed = Math.floor(time * 5 + i * 7 + t * 3);
+              const symbol =
+                CODE_SYMBOLS[
+                Math.floor(getPositionSeed(symSeed, i + t) * CODE_SYMBOLS.length)
+                ];
+
+              if (t === 0) {
+                const headAlpha = Math.min(1, 0.75 * mask * rainAlphaScale);
+                ctx.fillStyle = `rgba(248, 255, 252, ${headAlpha.toFixed(3)})`;
+              } else {
+                ctx.fillStyle = `rgba(${r}, ${g}, ${b}, ${alpha.toFixed(3)})`;
+              }
+
+              ctx.fillText(symbol, drop.x, charY);
+            }
           }
         }
 
-        const avgBrightness =
-          sampleCount > 0 ? totalBrightness / sampleCount : 0;
-        const rampIndex = brightnessToRampIndex(avgBrightness);
+        /**
+         * Draw one complete animated frame (rain + glowing living code portrait).
+         */
+          function renderAnimatedFrame(canvas, portraitData, time, deltaTime, options) {
+            const ctx = canvas.getContext("2d");
+            if (!ctx || !portraitData) {
+              return;
+            }
 
-        if (rampIndex > 0) {
-          const cx = offsetX + x + cellSize / 2;
-          const cy = offsetY + y + cellSize / 2;
-          const seed = getPositionSeed(cx, cy);
+            const brightnessPercent =
+              options && typeof options.brightness === "number" ? options.brightness : 100;
+            const brightnessFactor = Math.min(2.0, Math.max(0.5, brightnessPercent / 100));
 
-          cells.push({
-            x: cx,
-            y: cy,
-            baseChar: ASCII_RAMP[rampIndex],
-            rampIndex,
-            brightness: avgBrightness,
-            normX: x / drawWidth,
-            normY: y / drawHeight,
-            seed,
-            phase: seed * Math.PI * 2,
-            flickerSpeed: 2.6 + seed * 5.2,
-            canMutate: seed > 0.62,
-          });
-        }
-      }
-    }
+            const { cells, cellSize } = portraitData;
 
-    return {
-      cells,
-      cellSize,
-      bounds,
-      rainDrops: createRainDrops(canvasWidth, canvasHeight),
-    };
-  }
+            // 1. Completely black background
+            ctx.fillStyle = "#000000";
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
 
-  /**
-   * Pick the displayed character for a cell at the current animation time.
-   * Selected cells swap subtly between nearby-density programming characters
-   * so the face stays sharp and recognizable.
-   */
-  function getAnimatedChar(cell, time) {
-    if (!cell.canMutate || time === 0) {
-      return cell.baseChar;
-    }
+            // 2. Digital terminal rain framing the portrait (outside face zone)
+            drawDigitalRain(
+              ctx,
+              canvas.width,
+              canvas.height,
+              portraitData,
+              time,
+      deltaTime,
+              brightnessFactor
+            );
 
-    const tick = Math.floor(time * 3.6 + cell.seed * 23);
-    const flip = getPositionSeed(tick, cell.seed * 100);
+            // 3. Draw crisp portrait characters anchored at their exact face positions
+            const fontSize = Math.max(6, Math.round(cellSize * 1.12));
+            ctx.font = `600 ${fontSize}px "JetBrains Mono", "Fira Code", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace`;
+            ctx.textAlign = "center";
+            ctx.textBaseline = "middle";
 
-    // Mutate only ~26% of ticks so the portrait remains clean and legible
-    if (flip < 0.74) {
-      return cell.baseChar;
-    }
+            for (let i = 0; i < cells.length; i += 1) {
+              const cell = cells[i];
+              const char = getAnimatedChar(cell, time);
+              ctx.fillStyle = getAnimatedCellColor(cell, time, brightnessFactor);
+              ctx.fillText(char, cell.x, cell.y);
+            }
 
-    if (flip > 0.92) {
-      // Brief flash to a classic binary/code symbol near the cell's brightness
-      const poolIndex = Math.floor(
-        getPositionSeed(cell.seed * 57, tick) * CODE_SYMBOLS.length
-      );
-      const offsetIndex = Math.min(
-        ASCII_RAMP.length - 1,
-        Math.max(1, cell.rampIndex + (poolIndex % 3) - 1)
-      );
-      return offsetIndex === cell.rampIndex
-        ? CODE_SYMBOLS[poolIndex]
-        : ASCII_RAMP[offsetIndex];
-    }
+            // 4. Fast quarter-res additive neon bloom pass for smooth 60 FPS glow
+            if (bloomCtx) {
+              const bloomW = Math.max(1, Math.floor(canvas.width / 4));
+              const bloomH = Math.max(1, Math.floor(canvas.height / 4));
 
-    const neighborOffset = flip > 0.83 ? 1 : -1;
-    const nextIndex = Math.min(
-      ASCII_RAMP.length - 1,
-      Math.max(1, cell.rampIndex + neighborOffset)
-    );
-    return ASCII_RAMP[nextIndex];
-  }
+              if (bloomCanvas.width !== bloomW || bloomCanvas.height !== bloomH) {
+                bloomCanvas.width = bloomW;
+                bloomCanvas.height = bloomH;
+              }
 
-  /**
-   * Compute animated neon color and opacity using flowing waves, subtle
-   * color movement, and individual character flicker.
-   */
-  function getAnimatedCellColor(cell, time) {
-    // Flowing diagonal & horizontal light waves across the portrait
-    const waveA = Math.sin(cell.normY * 7.2 - time * 2.1 + cell.normX * 2.1);
-    const waveB = Math.cos(cell.normX * 4.6 + cell.normY * 2.8 - time * 1.4);
-    const flowWave = 0.65 * waveA + 0.35 * waveB;
+              bloomCtx.save();
+              bloomCtx.clearRect(0, 0, bloomW, bloomH);
+              if ("filter" in bloomCtx) {
+                bloomCtx.filter = "blur(3px)";
+              }
+              bloomCtx.drawImage(canvas, 0, 0, bloomW, bloomH);
+              bloomCtx.restore();
 
-    // Gentle color drift across neon green, pink, purple, and white
-    const hueDrift =
-      0.5 + 0.5 * Math.sin(time * 0.95 + cell.normY * 3.4 - cell.normX * 1.8);
+              const bloomAlpha = Math.min(0.82, Math.max(0.24, 0.28 + 0.24 * brightnessFactor));
 
-    // Individual subtle character flicker
-    const flickerSignal = Math.sin(time * cell.flickerSpeed + cell.phase);
-    let flickerDelta = 0;
-    if (flickerSignal > 0.92) {
-      flickerDelta = 0.14;
-    } else if (flickerSignal < -0.94) {
-      flickerDelta = -0.10;
-    }
+              ctx.save();
+              ctx.globalCompositeOperation = "lighter";
+              ctx.globalAlpha = bloomAlpha;
+              ctx.drawImage(bloomCanvas, 0, 0, canvas.width, canvas.height);
+              ctx.restore();
+            }
+          }
 
-    const baseLevel = cell.brightness / 255 + (cell.seed - 0.5) * 0.08;
-    const level = Math.min(1, Math.max(0, baseLevel + flowWave * 0.085));
-
-    let rgb;
-    let alpha;
-
-    if (level < 0.30) {
-      const localT = level / 0.30;
-      rgb = mixRgb(NEON_COLORS.purple, NEON_COLORS.pink, hueDrift * 0.28);
-      alpha = 0.34 + 0.20 * localT;
-    } else if (level < 0.52) {
-      const localT = (level - 0.30) / 0.22;
-      rgb = mixRgb(
-        NEON_COLORS.purple,
-        NEON_COLORS.pink,
-        Math.min(1, localT + hueDrift * 0.22)
-      );
-      alpha = 0.54 + 0.20 * localT;
-    } else if (level < 0.78) {
-      const localT = (level - 0.52) / 0.26;
-      const greenBlend = Math.min(1, localT * 2.4);
-      const baseGreen = mixRgb(NEON_COLORS.pink, NEON_COLORS.green, greenBlend);
-      // Subtle cyan-white / pink shimmer along wave crests
-      rgb =
-        flowWave > 0.45
-          ? mixRgb(baseGreen, NEON_COLORS.white, (flowWave - 0.45) * 0.35)
-          : mixRgb(baseGreen, NEON_COLORS.pink, hueDrift * 0.12);
-      alpha = 0.74 + 0.20 * localT;
-    } else {
-      const localT = (level - 0.78) / 0.22;
-      rgb = mixRgb(NEON_COLORS.green, NEON_COLORS.white, localT);
-      alpha = 0.93 + 0.07 * localT;
-    }
-
-    const finalAlpha = Math.min(
-      1,
-      Math.max(0.18, alpha + flowWave * 0.09 + flickerDelta)
-    );
-
-    return `rgba(${rgb[0]}, ${rgb[1]}, ${rgb[2]}, ${finalAlpha.toFixed(3)})`;
-  }
-
-  /**
-   * Calculate how visible digital rain should be at (x, y) so it frames the
-   * portrait in the 9:16 space without hiding or cluttering the face.
-   */
-  function getRainMask(x, y, bounds) {
-    const centerX = bounds.offsetX + bounds.drawWidth / 2;
-    const centerY = bounds.offsetY + bounds.drawHeight * 0.46;
-    const rx = (x - centerX) / (bounds.drawWidth * 0.42);
-    const ry = (y - centerY) / (bounds.drawHeight * 0.46);
-    const dist = Math.hypot(rx, ry);
-
-    if (dist <= 0.88) {
-      return 0;
-    }
-    if (dist >= 1.38) {
-      return 1;
-    }
-    return (dist - 0.88) / 0.5;
-  }
-
-  /**
-   * Update and draw the background digital terminal rain streams.
-   */
-  function drawDigitalRain(ctx, canvasWidth, canvasHeight, portraitData, time, deltaTime) {
-    const { rainDrops, bounds } = portraitData;
-
-    ctx.font = '600 18px "JetBrains Mono", "Fira Code", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
-
-    for (let i = 0; i < rainDrops.length; i += 1) {
-      const drop = rainDrops[i];
-      drop.y += drop.speed * deltaTime;
-
-      const totalTrailHeight = drop.trailLength * drop.stepY;
-      if (drop.y - totalTrailHeight > canvasHeight) {
-        drop.y = -drop.stepY;
-      }
-
-      const [r, g, b] = drop.color;
-
-      for (let t = 0; t < drop.trailLength; t += 1) {
-        const charY = drop.y - t * drop.stepY;
-        if (charY < -20 || charY > canvasHeight + 20) {
-          continue;
-        }
-
-        const mask = getRainMask(drop.x, charY, bounds);
-        if (mask <= 0.02) {
-          continue;
-        }
-
-        const trailFade = 1 - t / drop.trailLength;
-        const alpha = trailFade * 0.52 * mask;
-        if (alpha < 0.03) {
-          continue;
-        }
-
-        const symSeed = Math.floor(time * 5 + i * 7 + t * 3);
-        const symbol =
-          CODE_SYMBOLS[
-            Math.floor(getPositionSeed(symSeed, i + t) * CODE_SYMBOLS.length)
-          ];
-
-        if (t === 0) {
-          ctx.fillStyle = `rgba(248, 255, 252, ${(0.75 * mask).toFixed(3)})`;
-        } else {
-          ctx.fillStyle = `rgba(${r}, ${g}, ${b}, ${alpha.toFixed(3)})`;
-        }
-
-        ctx.fillText(symbol, drop.x, charY);
-      }
-    }
-  }
-
-  /**
-   * Draw one complete animated frame (rain + glowing living code portrait).
-   */
-  function renderAnimatedFrame(canvas, portraitData, time, deltaTime) {
-    const ctx = canvas.getContext("2d");
-    if (!ctx || !portraitData) {
-      return;
-    }
-
-    const { cells, cellSize } = portraitData;
-
-    // 1. Completely black background
-    ctx.fillStyle = "#000000";
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
-
-    // 2. Digital terminal rain framing the portrait (outside face zone)
-    drawDigitalRain(
-      ctx,
-      canvas.width,
-      canvas.height,
-      portraitData,
-      time,
-      deltaTime
-    );
-
-    // 3. Draw crisp portrait characters anchored at their exact face positions
-    const fontSize = Math.max(6, Math.round(cellSize * 1.12));
-    ctx.font = `600 ${fontSize}px "JetBrains Mono", "Fira Code", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace`;
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
-
-    for (let i = 0; i < cells.length; i += 1) {
-      const cell = cells[i];
-      const char = getAnimatedChar(cell, time);
-      ctx.fillStyle = getAnimatedCellColor(cell, time);
-      ctx.fillText(char, cell.x, cell.y);
-    }
-
-    // 4. Fast quarter-res additive neon bloom pass for smooth 60 FPS glow
-    if (bloomCtx) {
-      const bloomW = Math.max(1, Math.floor(canvas.width / 4));
-      const bloomH = Math.max(1, Math.floor(canvas.height / 4));
-
-      if (bloomCanvas.width !== bloomW || bloomCanvas.height !== bloomH) {
-        bloomCanvas.width = bloomW;
-        bloomCanvas.height = bloomH;
-      }
-
-      bloomCtx.save();
-      bloomCtx.clearRect(0, 0, bloomW, bloomH);
-      if ("filter" in bloomCtx) {
-        bloomCtx.filter = "blur(3px)";
-      }
-      bloomCtx.drawImage(canvas, 0, 0, bloomW, bloomH);
-      bloomCtx.restore();
-
-      ctx.save();
-      ctx.globalCompositeOperation = "lighter";
-      ctx.globalAlpha = 0.52;
-      ctx.drawImage(bloomCanvas, 0, 0, canvas.width, canvas.height);
-      ctx.restore();
-    }
-  }
-
-  global.PortraitRenderer = {
-    createPortraitData,
-    renderAnimatedFrame,
-  };
-})(window);
+          global.PortraitRenderer = {
+            createPortraitData,
+            renderAnimatedFrame,
+          };
+        }) (window);

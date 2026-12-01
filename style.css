@@ -61,22 +61,25 @@ body {
 
 /* Main App Container */
 .app-shell {
-  min-height: 100vh;
+  height: 100vh;
+  height: 100dvh;
   max-width: 1240px;
   margin: 0 auto;
-  padding: 20px 24px 28px;
+  padding: 14px 20px;
   display: flex;
   flex-direction: column;
-  gap: 20px;
+  gap: 14px;
+  overflow: hidden;
 }
 
 /* Header */
 .app-header {
+  flex-shrink: 0;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  padding: 14px 20px;
+  padding: 10px 18px;
   background: rgba(11, 12, 18, 0.85);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-lg);
@@ -145,10 +148,11 @@ body {
 /* Workspace Layout: Centered 9:16 Stage + Control Panel */
 .workspace {
   flex: 1;
+  min-height: 0;
   display: grid;
-  grid-template-columns: 1fr 340px;
+  grid-template-columns: minmax(0, 1fr) 330px;
   align-items: center;
-  gap: 28px;
+  gap: 24px;
 }
 
 /* Portrait Stage */
@@ -157,12 +161,15 @@ body {
   justify-content: center;
   align-items: center;
   width: 100%;
+  height: 100%;
+  min-height: 0;
 }
 
 .stage-frame {
   position: relative;
   aspect-ratio: 9 / 16;
-  height: min(76vh, 720px);
+  height: 100%;
+  max-height: 820px;
   width: auto;
   max-width: 100%;
   background: #000000;
@@ -258,13 +265,15 @@ body {
 
 /* Controls Panel */
 .controls-panel {
+  max-height: 100%;
+  overflow-y: auto;
   background: rgba(11, 12, 18, 0.9);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-lg);
-  padding: 20px;
+  padding: 16px;
   display: flex;
   flex-direction: column;
-  gap: 20px;
+  gap: 14px;
   box-shadow: 0 18px 42px rgba(0, 0, 0, 0.65);
   backdrop-filter: blur(12px);
 }
@@ -272,8 +281,8 @@ body {
 .panel-section {
   display: flex;
   flex-direction: column;
-  gap: 12px;
-  padding-bottom: 18px;
+  gap: 9px;
+  padding-bottom: 13px;
   border-bottom: 1px solid rgba(255, 255, 255, 0.08);
 }
 
@@ -298,9 +307,9 @@ body {
   justify-content: center;
   gap: 10px;
   width: 100%;
-  padding: 13px 16px;
+  padding: 11px 14px;
   border-radius: var(--radius-md);
-  font-size: 0.95rem;
+  font-size: 0.92rem;
   font-weight: 600;
   color: #03120b;
   background: linear-gradient(135deg, var(--neon-green), #7dffbf);
@@ -561,10 +570,20 @@ body {
   }
 
   /* Responsive Breakpoints */
-  @media (max-width: 900px) {
+  @media (max-width: 760px) {
+    .app-shell {
+      height: auto;
+      min-height: 100dvh;
+      overflow: visible;
+    }
+
     .workspace {
       grid-template-columns: 1fr;
       justify-items: center;
+    }
+
+    .stage-section {
+      height: auto;
     }
 
     .stage-frame {
@@ -574,6 +593,8 @@ body {
     .controls-panel {
       width: 100%;
       max-width: 480px;
+      max-height: none;
+      overflow-y: visible;
     }
   }
 

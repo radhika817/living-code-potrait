@@ -287,7 +287,7 @@
 
   /**
    * Export records the full sequence from black screen + code rain + reveal
-   * through the final living portrait and fade-in text at 1080 x 1920.
+   * through the final living portrait at 1920 x 1080.
    */
   function handleExportClick() {
     if (!portraitData || !canvas) {
@@ -316,15 +316,15 @@
         setExportButtonAppearance(true, 0);
         updateControlStates();
         setExportStatus(
-          `Recording full sequence (${info.extension.toUpperCase()}) — click Stop after reveal`,
+          `Recording 1920×1080 (${info.extension.toUpperCase()}) — click Stop after reveal`,
           "is-recording"
         );
-        updateStatus("● Recording 00:00 • 1080×1920", true);
+        updateStatus("● Recording 00:00 • 1920×1080", true);
       },
 
       onProgress(seconds) {
         setExportButtonAppearance(true, seconds);
-        updateStatus(`● Recording ${formatDuration(seconds)} • 1080×1920`, true);
+        updateStatus(`● Recording ${formatDuration(seconds)} • 1920×1080`, true);
       },
 
       onComplete(result) {
@@ -422,7 +422,7 @@
         fileNameDisplay.textContent = `Photo: ${displayName} (${img.naturalWidth}×${img.naturalHeight})`;
       }
       if (!isRecordingActive()) {
-        setExportStatus("1080×1920 Reel Export Ready", "");
+        setExportStatus("1920×1080 Desktop Export Ready", "");
       }
 
       rebuildPortrait(true);
@@ -518,12 +518,6 @@
     rebuildPortrait(false);
   }
 
-  function handleOverlayInput() {
-    if (!isPlaying && portraitData) {
-      renderFrameWithDelta(0);
-    }
-  }
-
   function handleVisibilityChange() {
     if (!document.hidden) {
       lastTimestamp = null;
@@ -552,16 +546,6 @@
     if (densitySlider && densityValue) {
       densityValue.textContent = `${densitySlider.value}%`;
       densitySlider.addEventListener("input", handleDensityInput);
-    }
-
-    if (headingInput) {
-      headingInput.addEventListener("input", handleOverlayInput);
-    }
-    if (subtitleInput) {
-      subtitleInput.addEventListener("input", handleOverlayInput);
-    }
-    if (toggleOverlayText) {
-      toggleOverlayText.addEventListener("change", handleOverlayInput);
     }
 
     if (playBtn) {

@@ -7,56 +7,37 @@
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
-  <div class="reel-app">
-    <!-- Full-Screen Immersive 9:16 Reel Canvas Stage -->
-    <main class="reel-stage" aria-label="Instagram Reel Code Portrait Stage">
-      <div class="reel-canvas-wrap">
-        <canvas
-          id="portraitCanvas"
-          class="portrait-canvas"
-          width="1080"
-          height="1920"
-          aria-label="Living Code Portrait 1080 by 1920 vertical Reel canvas"
-        ></canvas>
+  <div class="desktop-app">
+    <!-- Full-Screen Desktop Artwork Stage -->
+    <main class="artwork-stage" aria-label="Living Code Portrait Desktop Canvas">
+      <canvas
+        id="portraitCanvas"
+        class="portrait-canvas"
+        width="1920"
+        height="1080"
+        aria-label="Living Code Portrait 1920 by 1080 desktop canvas"
+      ></canvas>
 
-        <div id="emptyState" class="stage-empty-state">
-          <div class="empty-code-preview" aria-hidden="true">01 @ # % &amp; * + =</div>
-          <p class="empty-title">Loading Portrait...</p>
-          <p class="empty-hint">Upload your photograph to generate your code portrait</p>
-        </div>
+      <div id="emptyState" class="stage-empty-state">
+        <div class="empty-code-preview" aria-hidden="true">01 @ # % &amp; * + =</div>
+        <p class="empty-title">Loading Portrait...</p>
+        <p class="empty-hint">Upload your photograph to generate your code portrait</p>
       </div>
     </main>
 
-    <!-- Horizontal Bottom Editing Toolbar -->
-    <footer class="bottom-toolbar" aria-label="Portrait Editing Controls">
+    <!-- Compact Horizontal Bottom Toolbar -->
+    <footer class="bottom-toolbar" aria-label="Studio Controls">
       <div class="toolbar-row">
-        <!-- Photo Upload -->
-        <div class="tool-item tool-upload">
+        <div class="tool-item">
           <label for="photoUpload" class="upload-btn">
             <span aria-hidden="true">&#8679;</span>
-            <span>Upload Photo</span>
+            <span>Upload Photograph</span>
           </label>
           <input
             type="file"
             id="photoUpload"
             class="sr-only"
             accept="image/*"
-          />
-        </div>
-
-        <!-- Sliders -->
-        <div class="tool-item tool-slider">
-          <div class="slider-meta">
-            <label for="revealSpeedSlider">Reveal Speed</label>
-            <span id="revealSpeedValue" class="control-value value-white">50%</span>
-          </div>
-          <input
-            type="range"
-            id="revealSpeedSlider"
-            class="neon-slider slider-white"
-            min="1"
-            max="100"
-            value="50"
           />
         </div>
 
@@ -69,6 +50,21 @@
             type="range"
             id="speedSlider"
             class="neon-slider slider-green"
+            min="1"
+            max="100"
+            value="50"
+          />
+        </div>
+
+        <div class="tool-item tool-slider">
+          <div class="slider-meta">
+            <label for="revealSpeedSlider">Reveal Speed</label>
+            <span id="revealSpeedValue" class="control-value value-white">50%</span>
+          </div>
+          <input
+            type="range"
+            id="revealSpeedSlider"
+            class="neon-slider slider-white"
             min="1"
             max="100"
             value="50"
@@ -105,33 +101,6 @@
           />
         </div>
 
-        <!-- Editable Reel Text Overlay -->
-        <div class="tool-item tool-text-group" aria-label="Reel Text Overlay Controls">
-          <input
-            type="text"
-            id="headingInput"
-            class="text-input"
-            value="And somehow"
-            placeholder="Top heading"
-            aria-label="Top heading text"
-            maxlength="40"
-          />
-          <input
-            type="text"
-            id="subtitleInput"
-            class="text-input"
-            value="it turned interesting.."
-            placeholder="Subtitle"
-            aria-label="Subtitle text"
-            maxlength="50"
-          />
-          <label class="toggle-chip" for="toggleOverlayText">
-            <input type="checkbox" id="toggleOverlayText" checked />
-            <span>Text</span>
-          </label>
-        </div>
-
-        <!-- Playback & Export -->
         <div class="tool-item tool-actions">
           <button type="button" id="playBtn" class="btn btn-play">
             <span aria-hidden="true">&#9654;</span>
@@ -155,9 +124,9 @@
       <div class="toolbar-status-bar">
         <span id="fileNameDisplay" class="status-text">Loading input/myphoto.jpg...</span>
         <span id="exportStatus" class="status-text export-status" aria-live="polite">
-          1080&times;1920 Reel Export Ready
+          1920&times;1080 Desktop Export Ready
         </span>
-        <span id="statusPill" class="status-pill">Ready &bull; 1080&times;1920</span>
+        <span id="statusPill" class="status-pill">Ready &bull; 1920&times;1080</span>
       </div>
     </footer>
   </div>

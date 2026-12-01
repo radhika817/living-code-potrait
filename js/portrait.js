@@ -60,7 +60,7 @@
     const drawWidth = Math.max(1, Math.round(imgWidth * scale));
     const drawHeight = Math.max(1, Math.round(imgHeight * scale));
     const offsetX = Math.round((canvasWidth - drawWidth) * 0.5);
-    const offsetY = Math.round((canvasHeight - drawHeight) * 0.35);
+    const offsetY = Math.round((canvasHeight - drawHeight) * 0.42);
 
     return { drawWidth, drawHeight, offsetX, offsetY };
   }
@@ -97,7 +97,7 @@
   }
 
   function createRainDrops(canvasWidth, canvasHeight) {
-    const colCount = 42;
+    const colCount = 64;
     const spacing = canvasWidth / colCount;
     const drops = [];
 
@@ -105,10 +105,10 @@
       const seed = getSeed(c + 1, colCount * 7);
       drops.push({
         x: Math.round((c + 0.5) * spacing),
-        y: -seed * 420,
-        speed: 220 + seed * 260,
-        trailLength: 7 + Math.floor(seed * 8),
-        stepY: 22,
+        y: -seed * 320,
+        speed: 190 + seed * 230,
+        trailLength: 6 + Math.floor(seed * 7),
+        stepY: 20,
         color: ACCENT_PALETTE[c % ACCENT_PALETTE.length],
         seed,
       });
@@ -257,17 +257,17 @@
    * Face-safe outer mask for subtle post-reveal digital rain around the portrait.
    */
   function getPostRevealRainMask(x, y, width, height) {
-    const nx = (x - width * 0.5) / (width * 0.42);
-    const ny = (y - height * 0.46) / (height * 0.44);
+    const nx = (x - width * 0.5) / (width * 0.28);
+    const ny = (y - height * 0.50) / (height * 0.44);
     const dist = Math.hypot(nx, ny);
 
-    if (dist <= 0.82) {
+    if (dist <= 0.85) {
       return 0;
     }
-    if (dist >= 1.25) {
+    if (dist >= 1.35) {
       return 1;
     }
-    return (dist - 0.82) / 0.43;
+    return (dist - 0.85) / 0.50;
   }
 
   /**
@@ -405,54 +405,9 @@
   }
 
   /**
-   * Fade in heading & subtitle smoothly after the portrait reveal finishes.
-   */
-  function drawReelTextOverlay(ctx, canvasWidth, postRevealTime, overlay) {
-    if (!overlay || !overlay.visible || postRevealTime <= 0) {
-      return;
-    }
-
-    const heading = (overlay.heading || "").trim();
-    const subtitle = (overlay.subtitle || "").trim();
-    if (!heading && !subtitle) {
-      return;
-    }
-
-    const headingAlpha = smoothstep(postRevealTime / 0.85);
-    const subtitleAlpha = smoothstep((postRevealTime - 0.35) / 0.9);
-    if (headingAlpha <= 0.01 && subtitleAlpha <= 0.01) {
-      return;
-    }
-
-    ctx.save();
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
-    ctx.shadowColor = "rgba(0, 0, 0, 0.92)";
-    ctx.shadowBlur = 18;
-    ctx.shadowOffsetX = 0;
-    ctx.shadowOffsetY = 3;
-
-    const centerX = canvasWidth / 2;
-
-    if (heading && headingAlpha > 0.01) {
-      ctx.font = '700 58px system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
-      ctx.fillStyle = `rgba(255, 255, 255, ${(0.96 * headingAlpha).toFixed(3)})`;
-      ctx.fillText(heading, centerX, 136);
-    }
-
-    if (subtitle && subtitleAlpha > 0.01) {
-      ctx.font = '500 38px system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
-      ctx.fillStyle = `rgba(226, 232, 240, ${(0.92 * subtitleAlpha).toFixed(3)})`;
-      ctx.fillText(subtitle, centerX, heading ? 198 : 150);
-    }
-
-    ctx.restore();
-  }
-
-  /**
    * Draw one frame of the cinematic reveal or post-reveal living code portrait.
    */
-  function renderAnimatedFrame(canvas, portraitData, state, overlay) {
+  function renderAnimatedFrame(canvas, portraitData, state) {
     const ctx = canvas.getContext("2d");
     if (!ctx || !portraitData) {
       return;
@@ -463,7 +418,6 @@
 
     const revealProgress = clamp01(state.revealProgress);
     const time = state.animationTime || 0;
-    const postRevealTime = state.postRevealTime || 0;
     const deltaTime = state.deltaTime || 0;
 
     const isRevealing = revealProgress < 1;
@@ -622,9 +576,6 @@
     if (isRevealing) {
       drawScanningLine(ctx, width, scanY, revealProgress, time);
     }
-
-    // 5. Optional cinematic text fading in smoothly after the reveal completes
-    drawReelTextOverlay(ctx, width, postRevealTime, overlay);
   }
 
   global.PortraitRenderer = {

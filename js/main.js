@@ -25,10 +25,6 @@
   const densitySlider = document.getElementById("densitySlider");
   const densityValue = document.getElementById("densityValue");
 
-  const headingInput = document.getElementById("headingInput");
-  const subtitleInput = document.getElementById("subtitleInput");
-  const toggleOverlayText = document.getElementById("toggleOverlayText");
-
   const playBtn = document.getElementById("playBtn");
   const pauseBtn = document.getElementById("pauseBtn");
   const restartBtn = document.getElementById("restartBtn");
@@ -49,7 +45,6 @@
   // Core animation sequence state
   let revealProgress = 0;  // 0 -> 1 (top-to-bottom reveal)
   let animationTime = 0;   // Continuous time for rain, waves, flicker
-  let postRevealTime = 0;  // Seconds elapsed after revealProgress reaches 1
 
   function formatDuration(totalSeconds) {
     const mins = String(Math.floor(totalSeconds / 60)).padStart(2, "0");
@@ -174,29 +169,15 @@
     return Number(densitySlider ? densitySlider.value : 60);
   }
 
-  function getOverlayOptions() {
-    return {
-      visible: toggleOverlayText ? toggleOverlayText.checked : true,
-      heading: headingInput ? headingInput.value : "And somehow",
-      subtitle: subtitleInput ? subtitleInput.value : "it turned interesting..",
-    };
-  }
-
   function renderFrameWithDelta(deltaTime) {
     if (!portraitData || !canvas || !window.PortraitRenderer) {
       return;
     }
-    window.PortraitRenderer.renderAnimatedFrame(
-      canvas,
-      portraitData,
-      {
-        revealProgress,
-        animationTime,
-        postRevealTime,
-        deltaTime,
-      },
-      getOverlayOptions()
-    );
+    window.PortraitRenderer.renderAnimatedFrame(canvas, portraitData, {
+      revealProgress,
+      animationTime,
+      deltaTime,
+    });
   }
 
   function stopAnimationLoop() {
@@ -226,8 +207,6 @@
     const wasRevealing = revealProgress < 1;
     if (wasRevealing) {
       revealProgress = Math.min(1, revealProgress + rawDelta / getRevealDurationSeconds());
-    } else {
-      postRevealTime += rawDelta;
     }
 
     renderFrameWithDelta(animDelta);
@@ -242,7 +221,6 @@
   function resetSequenceState() {
     revealProgress = 0;
     animationTime = 0;
-    postRevealTime = 0;
     lastTimestamp = null;
     if (portraitData && window.PortraitRenderer) {
       window.PortraitRenderer.resetRainDrops(portraitData);

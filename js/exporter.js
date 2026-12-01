@@ -1,14 +1,14 @@
 /**
- * Living Code Portrait — Phase 6 Video Exporter
+ * Living Code Portrait — Desktop Video Exporter
  * Uses HTMLCanvasElement.captureStream() and MediaRecorder to record the
- * 1080 x 1920 portrait canvas only (never the whole webpage) and download it.
+ * 1920 x 1080 portrait canvas only (never the whole webpage) and download it.
  */
 
 (function (global) {
   "use strict";
 
   const TARGET_FPS = 30;
-  const TARGET_BITRATE = 8000000; // 8 Mbps for crisp 1080x1920 neon characters
+  const TARGET_BITRATE = 10000000; // 10 Mbps for crisp 1920x1080 neon characters
 
   let activeRecorder = null;
   let activeStream = null;
@@ -87,12 +87,14 @@
     return new global.MediaRecorder(stream);
   }
 
-  function triggerDownload(blob, extension) {
+  function triggerDownload(blob, extension, canvas) {
     const timestamp = new Date()
       .toISOString()
       .replace(/[:.]/g, "-")
       .slice(0, 19);
-    const fileName = `living-code-portrait-1080x1920-${timestamp}.${extension}`;
+    const width = canvas && canvas.width ? canvas.width : 1920;
+    const height = canvas && canvas.height ? canvas.height : 1080;
+    const fileName = `living-code-portrait-${width}x${height}-${timestamp}.${extension}`;
 
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
@@ -208,7 +210,7 @@
         return;
       }
 
-      const fileName = triggerDownload(blob, outputExt);
+      const fileName = triggerDownload(blob, outputExt, canvas);
 
       if (cb.onComplete) {
         cb.onComplete({

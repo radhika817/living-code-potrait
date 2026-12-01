@@ -466,9 +466,11 @@ body {
   box-shadow: 0 0 16px rgba(0, 255, 136, 0.16);
 }
 
-.btn-play:hover {
-  background: rgba(0, 255, 136, 0.18);
-  box-shadow: 0 0 22px rgba(0, 255, 136, 0.32);
+.btn-play:hover,
+.btn-play.is-active {
+  background: rgba(0, 255, 136, 0.22);
+  border-color: var(--neon-green);
+  box-shadow: 0 0 24px rgba(0, 255, 136, 0.38);
 }
 
 .btn-pause {
@@ -477,9 +479,11 @@ body {
   border-color: rgba(255, 255, 255, 0.28);
 }
 
-.btn-pause:hover {
-  background: rgba(255, 255, 255, 0.12);
-  box-shadow: 0 0 16px rgba(255, 255, 255, 0.18);
+.btn-pause:hover,
+.btn-pause.is-active {
+  background: rgba(255, 255, 255, 0.16);
+  border-color: var(--neon-white);
+  box-shadow: 0 0 18px rgba(255, 255, 255, 0.24);
 }
 
 .btn-export {

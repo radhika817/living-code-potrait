@@ -1,7 +1,7 @@
 /**
- * Living Code Portrait — Phase 2 Main Controller
- * Loads input/myphoto.jpg on startup, handles manual photo uploads,
- * connects the Character Density slider, and manages loading/error states.
+ * Living Code Portrait — Phase 4 Main Controller
+ * Manages photo loading, precomputed portrait data, smooth requestAnimationFrame
+ * playback, Play/Pause buttons, Animation Speed, and Character Density controls.
  */
 
 (function () {
@@ -13,11 +13,21 @@
   const emptyState = document.getElementById("emptyState");
   const photoUpload = document.getElementById("photoUpload");
   const fileNameDisplay = document.getElementById("fileNameDisplay");
+  const speedSlider = document.getElementById("speedSlider");
+  const speedValue = document.getElementById("speedValue");
   const densitySlider = document.getElementById("densitySlider");
   const densityValue = document.getElementById("densityValue");
+  const playBtn = document.getElementById("playBtn");
+  const pauseBtn = document.getElementById("pauseBtn");
   const statusPill = document.getElementById("statusPill");
 
   let currentImage = null;
+  let portraitData = null;
+
+  let isPlaying = false;
+  let animationFrameId = null;
+  let animationTime = 0;
+  let lastTimestamp = null;
 
   function showStageMessage(title, hint) {
     if (!emptyState) return;
@@ -47,7 +57,78 @@
     }
   }
 
-  function renderCurrentPortrait() {
+  function updatePlaybackButtons() {
+    if (playBtn) {
+      playBtn.classList.toggle("is-active", isPlaying);
+    }
+    if (pauseBtn) {
+      pauseBtn.classList.toggle("is-active", !isPlaying && portraitData !== null);
+    }
+  }
+
+  function getSpeedMultiplier() {
+    const rawSpeed = Number(speedSlider ? speedSlider.value : 50);
+    return 0.2 + (rawSpeed / 100) * 2.2;
+  }
+
+  function stopAnimationLoop() {
+    if (animationFrameId !== null) {
+      cancelAnimationFrame(animationFrameId);
+      animationFrameId = null;
+    }
+    lastTimestamp = null;
+  }
+
+  function animationLoop(timestamp) {
+    if (!isPlaying || !portraitData || !canvas || !window.PortraitRenderer) {
+      stopAnimationLoop();
+      return;
+    }
+
+    if (lastTimestamp === null) {
+      lastTimestamp = timestamp;
+    }
+
+    // Clamp deltaTime so switching browser tabs never causes a sudden jump
+    const rawDelta = Math.min(0.05, Math.max(0, (timestamp - lastTimestamp) / 1000));
+    lastTimestamp = timestamp;
+
+    const scaledDelta = rawDelta * getSpeedMultiplier();
+    animationTime += scaledDelta;
+
+    window.PortraitRenderer.renderAnimatedFrame(
+      canvas,
+      portraitData,
+      animationTime,
+      scaledDelta
+    );
+
+    animationFrameId = requestAnimationFrame(animationLoop);
+  }
+
+  function playAnimation() {
+    if (!portraitData) return;
+
+    if (!isPlaying) {
+      isPlaying = true;
+      lastTimestamp = null;
+      updatePlaybackButtons();
+      updateStatus(`Playing • ${portraitData.cells.length.toLocaleString()} chars`);
+      animationFrameId = requestAnimationFrame(animationLoop);
+    }
+  }
+
+  function pauseAnimation() {
+    isPlaying = false;
+    stopAnimationLoop();
+    updatePlaybackButtons();
+
+    if (portraitData) {
+      updateStatus(`Paused • ${portraitData.cells.length.toLocaleString()} chars`);
+    }
+  }
+
+  function rebuildPortraitGrid(autoPlay) {
     if (!currentImage || !canvas || !window.PortraitRenderer) {
       return;
     }
@@ -55,19 +136,35 @@
     const density = Number(densitySlider ? densitySlider.value : 60);
 
     try {
-      const result = window.PortraitRenderer.renderStaticPortrait(
-        canvas,
+      portraitData = window.PortraitRenderer.createPortraitData(
         currentImage,
+        canvas.width,
+        canvas.height,
         density
       );
       hideStageMessage();
-      updateStatus(
-        `Neon Portrait • ${result.cellCount.toLocaleString()} chars`
+
+      // Render one immediate frame so changes are visible even while paused
+      window.PortraitRenderer.renderAnimatedFrame(
+        canvas,
+        portraitData,
+        animationTime,
+        0
       );
+
+      if (autoPlay && !isPlaying) {
+        playAnimation();
+      } else {
+        updatePlaybackButtons();
+        const label = isPlaying ? "Playing" : "Paused";
+        updateStatus(`${label} • ${portraitData.cells.length.toLocaleString()} chars`);
+      }
     } catch (error) {
-      console.error("Failed to render portrait:", error);
+      console.error("Failed to process portrait:", error);
+      pauseAnimation();
       clearCanvas();
       currentImage = null;
+      portraitData = null;
 
       if (error && error.name === "SecurityError") {
         showStageMessage(
@@ -95,10 +192,13 @@
       }
 
       currentImage = img;
+      animationTime = 0;
+
       if (fileNameDisplay) {
         fileNameDisplay.textContent = `Loaded: ${displayName} (${img.naturalWidth}×${img.naturalHeight})`;
       }
-      renderCurrentPortrait();
+
+      rebuildPortraitGrid(true);
     };
 
     img.onerror = function () {
@@ -112,8 +212,11 @@
   }
 
   function handleLoadError(displayName, reason) {
+    pauseAnimation();
     currentImage = null;
+    portraitData = null;
     clearCanvas();
+    updatePlaybackButtons();
 
     if (fileNameDisplay) {
       fileNameDisplay.textContent = `Error loading: ${displayName}`;
@@ -151,25 +254,52 @@
     reader.readAsDataURL(file);
   }
 
-  function handleDensityInput() {
-    const density = densitySlider.value;
-    if (densityValue) {
-      densityValue.textContent = `${density}%`;
+  function handleSpeedInput() {
+    if (speedValue && speedSlider) {
+      speedValue.textContent = `${speedSlider.value}%`;
     }
-    renderCurrentPortrait();
+  }
+
+  function handleDensityInput() {
+    if (densityValue && densitySlider) {
+      densityValue.textContent = `${densitySlider.value}%`;
+    }
+    rebuildPortraitGrid(false);
+  }
+
+  function handleVisibilityChange() {
+    if (!document.hidden) {
+      lastTimestamp = null;
+    }
   }
 
   function init() {
     clearCanvas();
+    updatePlaybackButtons();
+
+    if (speedSlider && speedValue) {
+      speedValue.textContent = `${speedSlider.value}%`;
+      speedSlider.addEventListener("input", handleSpeedInput);
+    }
 
     if (densitySlider && densityValue) {
       densityValue.textContent = `${densitySlider.value}%`;
       densitySlider.addEventListener("input", handleDensityInput);
     }
 
+    if (playBtn) {
+      playBtn.addEventListener("click", playAnimation);
+    }
+
+    if (pauseBtn) {
+      pauseBtn.addEventListener("click", pauseAnimation);
+    }
+
     if (photoUpload) {
       photoUpload.addEventListener("change", handleFileSelected);
     }
+
+    document.addEventListener("visibilitychange", handleVisibilityChange);
 
     if (fileNameDisplay) {
       fileNameDisplay.textContent = `Loading ${DEFAULT_PHOTO_PATH}...`;
@@ -180,4 +310,3 @@
 
   document.addEventListener("DOMContentLoaded", init);
 })();
-

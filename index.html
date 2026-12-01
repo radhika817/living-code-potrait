@@ -47,7 +47,22 @@
         <!-- Sliders -->
         <div class="tool-item tool-slider">
           <div class="slider-meta">
-            <label for="speedSlider">Speed</label>
+            <label for="revealSpeedSlider">Reveal Speed</label>
+            <span id="revealSpeedValue" class="control-value value-white">50%</span>
+          </div>
+          <input
+            type="range"
+            id="revealSpeedSlider"
+            class="neon-slider slider-white"
+            min="1"
+            max="100"
+            value="50"
+          />
+        </div>
+
+        <div class="tool-item tool-slider">
+          <div class="slider-meta">
+            <label for="speedSlider">Anim Speed</label>
             <span id="speedValue" class="control-value value-green">50%</span>
           </div>
           <input
@@ -125,6 +140,10 @@
           <button type="button" id="pauseBtn" class="btn btn-pause">
             <span aria-hidden="true">&#10074;&#10074;</span>
             <span>Pause</span>
+          </button>
+          <button type="button" id="restartBtn" class="btn btn-restart">
+            <span aria-hidden="true">&#8635;</span>
+            <span>Restart</span>
           </button>
           <button type="button" id="exportBtn" class="btn btn-export">
             <span id="exportBtnIcon" aria-hidden="true">&#9673;</span>

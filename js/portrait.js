@@ -1,12 +1,12 @@
 /**
- * Living Code Portrait — Restrained Cinematic Particle-to-ASCII Engine (1920 x 1080)
+ * Living Code Portrait — Interactive Particle-to-ASCII Engine (1920 x 1080)
  *
  * - Clears cleanly to pure #000000 black on every frame (zero accumulated brightness).
- * - Uses a restrained dark-green, neon-green, soft-pink, muted-purple, and rare-white
- *   palette with controlled character opacity and zero overexposed bloom fog.
- * - Physically eases thousands of code characters from random positions to their exact
- *   target pixels in the uploaded photograph, followed by a subtle glitch transition
- *   and crisp living-code portrait effects.
+ * - Physically eases thousands of ASCII code characters from random positions to their
+ *   exact pixel coordinates in the uploaded photograph, followed by a subtle glitch
+ *   transition and living-code portrait effects.
+ * - Supports interactive mouse cursor spotlight, magnetic code trail, click ripples,
+ *   and spring-damped particle reactions that always return cleanly to the face.
  */
 
 (function (global) {
@@ -14,15 +14,27 @@
 
   const ASCII_RAMP = "  .,:;~-=+*01%&#@";
   const CODE_SYMBOLS = ["0", "1", "@", "#", "%", "*", "+", "=", "&", ";", "/"];
+  const TRAIL_SYMBOLS = ["0", "1", "@", "#", "*", "+", "%"];
 
   // Restrained, moody digital-code palette
   const PALETTE = {
     darkGreen: [20, 132, 74],
     neonGreen: [0, 215, 118],
+    cyanGlow: [36, 232, 182],
     softPink: [216, 72, 148],
     mutedPurple: [130, 78, 198],
     highlightWhite: [232, 238, 245],
   };
+
+  const TRAIL_COLORS = [
+    PALETTE.neonGreen,
+    PALETTE.softPink,
+    PALETTE.mutedPurple,
+  ];
+
+  const SPOTLIGHT_RADIUS = 185;
+  const MAGNET_RADIUS = 170;
+  const MAX_DISPLACEMENT = 22;
 
   const sampleCanvas = document.createElement("canvas");
   const sampleCtx = sampleCanvas.getContext("2d", {
@@ -79,12 +91,8 @@
     return brightAdjusted * brightAdjusted * (3 - 2 * brightAdjusted);
   }
 
-  /**
-   * Restrained, high-contrast colors for the final assembled photograph.
-   */
   function getCharacterStyle(contrastLevel, seed) {
     if (seed > 0.90 && contrastLevel > 0.24) {
-      // Neon green / dark green variation
       const rgb = contrastLevel > 0.55 ? PALETTE.neonGreen : PALETTE.darkGreen;
       return { rgb, alpha: 0.34 + 0.46 * contrastLevel };
     }
@@ -95,7 +103,6 @@
       return { rgb: PALETTE.mutedPurple, alpha: 0.34 + 0.44 * contrastLevel };
     }
 
-    // Crisp dark-grey to controlled white shading (rare pure bright peaks)
     const shade = Math.round(80 + 158 * contrastLevel);
     const alpha = 0.28 + 0.62 * contrastLevel;
     return {
@@ -104,10 +111,6 @@
     };
   }
 
-  /**
-   * Choose restrained in-flight particle color (mostly dark/neon green,
-   * soft pink, muted purple; white reserved only for rare highlights).
-   */
   function getFlightStyle(level, seed) {
     if (level > 0.84 && seed > 0.72) {
       return { rgb: PALETTE.highlightWhite, alpha: 0.68, hasGlow: true };
@@ -140,6 +143,10 @@
       p.arcX = (Math.random() - 0.5) * 210;
       p.arcY = (Math.random() - 0.5) * 160;
       p.delay = Math.random() * 0.20;
+      p.dispX = 0;
+      p.dispY = 0;
+      p.dispVx = 0;
+      p.dispVy = 0;
     }
 
     const ambient = portraitData.ambientParticles || [];
@@ -176,10 +183,6 @@
     return list;
   }
 
-  /**
-   * Sample the source photograph ONCE into baseCanvas, flying particles, and
-   * subtle flicker cells.
-   */
   function createPortraitData(
     image,
     canvasWidth,
@@ -276,7 +279,6 @@
       }
     }
 
-    // Keep 2,800–3,800 well-spaced particles so assembly is sharp, dark, and 60 FPS
     const targetBudget = Math.round(2800 + densityRatio * 1000);
     const stride = Math.max(1, Math.floor(allLitCells.length / targetBudget));
     const particles = [];
@@ -288,6 +290,8 @@
       particles.push({
         targetX: cell.targetX,
         targetY: cell.targetY,
+        clearW: cell.clearW,
+        clearH: cell.clearH,
         char: cell.char,
         rgb: cell.rgb,
         baseAlpha: cell.baseAlpha,
@@ -305,6 +309,10 @@
         arcX: 0,
         arcY: 0,
         delay: 0,
+        dispX: 0,
+        dispY: 0,
+        dispVx: 0,
+        dispVy: 0,
       });
     }
 
@@ -347,9 +355,242 @@
   }
 
   /**
-   * Subtle digital slice glitch with restrained low-opacity scan accents
-   * (no white flashes or full-canvas brightening).
+   * Update particle spring displacement from cursor movement and click ripples,
+   * and advance cursor trail & expanding ripple lifetimes.
    */
+  function updateInteractivePhysics(portraitData, interaction, dt) {
+    if (!interaction || dt <= 0) {
+      return;
+    }
+
+    const { cursor, trailParticles, ripples } = interaction;
+    const particles = portraitData.particles;
+    const ambient = portraitData.ambientParticles;
+
+    // 1. Update cursor trail particles
+    for (let i = trailParticles.length - 1; i >= 0; i -= 1) {
+      const tp = trailParticles[i];
+      tp.life -= dt;
+      if (tp.life <= 0) {
+        trailParticles.splice(i, 1);
+        continue;
+      }
+      tp.x += tp.vx * dt;
+      tp.y += tp.vy * dt;
+      tp.vx *= Math.exp(-3.0 * dt);
+      tp.vy *= Math.exp(-3.0 * dt);
+    }
+
+    // 2. Update expanding click ripples
+    for (let i = ripples.length - 1; i >= 0; i -= 1) {
+      const rp = ripples[i];
+      rp.radius += rp.speed * dt;
+      if (rp.radius >= rp.maxRadius) {
+        ripples.splice(i, 1);
+      }
+    }
+
+    // 3. Apply gentle cursor attraction/swirl & ripple push to portrait particles
+    const hasCursor = Boolean(cursor && cursor.active);
+    const hasRipples = ripples.length > 0;
+    const springDamp = Math.exp(-6.5 * dt);
+
+    for (let i = 0; i < particles.length; i += 1) {
+      const p = particles[i];
+
+      if (hasCursor) {
+        const approxDx = cursor.x - p.targetX;
+        const approxDy = cursor.y - p.targetY;
+        if (
+          Math.abs(approxDx) < MAGNET_RADIUS &&
+          Math.abs(approxDy) < MAGNET_RADIUS
+        ) {
+          const dx = cursor.x - (p.targetX + p.dispX);
+          const dy = cursor.y - (p.targetY + p.dispY);
+          const dist = Math.hypot(dx, dy);
+          if (dist > 1 && dist < MAGNET_RADIUS) {
+            const falloff = 1 - dist / MAGNET_RADIUS;
+            const pull = falloff * falloff * 185 * dt;
+            p.dispVx += (dx / dist) * pull + cursor.vx * falloff * 0.12 * dt;
+            p.dispVy += (dy / dist) * pull + cursor.vy * falloff * 0.12 * dt;
+          }
+        }
+      }
+
+      if (hasRipples) {
+        for (let rIdx = 0; rIdx < ripples.length; rIdx += 1) {
+          const rp = ripples[rIdx];
+          const reach = rp.radius + 60;
+          const approxDx = p.targetX - rp.x;
+          const approxDy = p.targetY - rp.y;
+          if (Math.abs(approxDx) > reach || Math.abs(approxDy) > reach) {
+            continue;
+          }
+
+          const dx = p.targetX + p.dispX - rp.x;
+          const dy = p.targetY + p.dispY - rp.y;
+          const dist = Math.hypot(dx, dy);
+          const bandDist = Math.abs(dist - rp.radius);
+          if (dist > 1 && bandDist < 54) {
+            const strength =
+              (1 - bandDist / 54) * (1 - rp.radius / rp.maxRadius);
+            const push = strength * 360 * dt;
+            p.dispVx += (dx / dist) * push;
+            p.dispVy += (dy / dist) * push;
+          }
+        }
+      }
+
+      // Spring-return smoothly back to original face position (0, 0)
+      if (
+        p.dispX !== 0 ||
+        p.dispY !== 0 ||
+        p.dispVx !== 0 ||
+        p.dispVy !== 0
+      ) {
+        p.dispVx = (p.dispVx - p.dispX * 20 * dt) * springDamp;
+        p.dispVy = (p.dispVy - p.dispY * 20 * dt) * springDamp;
+        p.dispX += p.dispVx * dt;
+        p.dispY += p.dispVy * dt;
+
+        const dispMag = Math.hypot(p.dispX, p.dispY);
+        if (dispMag > MAX_DISPLACEMENT) {
+          const clampScale = MAX_DISPLACEMENT / dispMag;
+          p.dispX *= clampScale;
+          p.dispY *= clampScale;
+        } else if (
+          dispMag < 0.08 &&
+          Math.hypot(p.dispVx, p.dispVy) < 0.4
+        ) {
+          p.dispX = 0;
+          p.dispY = 0;
+          p.dispVx = 0;
+          p.dispVy = 0;
+        }
+      }
+    }
+
+    // 4. Gently nudge ambient particles away from click ripples
+    if (hasRipples) {
+      for (let j = 0; j < ambient.length; j += 1) {
+        const ap = ambient[j];
+        for (let rIdx = 0; rIdx < ripples.length; rIdx += 1) {
+          const rp = ripples[rIdx];
+          const dx = ap.x - rp.x;
+          const dy = ap.y - rp.y;
+          const dist = Math.hypot(dx, dy);
+          if (dist > 1 && Math.abs(dist - rp.radius) < 60) {
+            const push = (1 - rp.radius / rp.maxRadius) * 140 * dt;
+            ap.x += (dx / dist) * push;
+            ap.y += (dy / dist) * push;
+          }
+        }
+      }
+    }
+
+    // Decay instantaneous cursor velocity smoothly
+    if (cursor) {
+      cursor.vx *= Math.exp(-10 * dt);
+      cursor.vy *= Math.exp(-10 * dt);
+    }
+  }
+
+  /**
+   * Subtle circular spotlight beneath the mouse cursor (cyan-green tint,
+   * never overexposing the dark background).
+   */
+  function drawCursorSpotlight(ctx, cursor) {
+    if (!cursor || !cursor.active) {
+      return;
+    }
+
+    ctx.save();
+    ctx.globalCompositeOperation = "source-over";
+    ctx.shadowBlur = 0;
+
+    const grad = ctx.createRadialGradient(
+      cursor.x,
+      cursor.y,
+      4,
+      cursor.x,
+      cursor.y,
+      SPOTLIGHT_RADIUS
+    );
+    grad.addColorStop(0.0, "rgba(0, 225, 175, 0.065)");
+    grad.addColorStop(0.45, "rgba(0, 200, 145, 0.028)");
+    grad.addColorStop(1.0, "rgba(0, 0, 0, 0)");
+
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.arc(cursor.x, cursor.y, SPOTLIGHT_RADIUS, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  /**
+   * Draw fading magnetic code trail characters behind the cursor.
+   */
+  function drawMagneticTrail(ctx, trailParticles) {
+    if (!trailParticles || trailParticles.length === 0) {
+      return;
+    }
+
+    ctx.save();
+    ctx.shadowBlur = 0;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+
+    for (let i = 0; i < trailParticles.length; i += 1) {
+      const tp = trailParticles[i];
+      const ratio = clamp01(tp.life / tp.maxLife);
+      const alpha = ratio * ratio * 0.65;
+      if (alpha < 0.02) continue;
+
+      const [r, g, b] = tp.rgb;
+      ctx.font = `600 ${tp.size}px "JetBrains Mono", "Fira Code", ui-monospace, monospace`;
+      ctx.fillStyle = `rgba(${r}, ${g}, ${b}, ${alpha.toFixed(3)})`;
+      ctx.fillText(tp.char, tp.x, tp.y);
+    }
+
+    ctx.restore();
+  }
+
+  /**
+   * Draw expanding digital ripple rings on mouse click.
+   */
+  function drawClickRipples(ctx, ripples) {
+    if (!ripples || ripples.length === 0) {
+      return;
+    }
+
+    ctx.save();
+    ctx.shadowBlur = 0;
+
+    for (let i = 0; i < ripples.length; i += 1) {
+      const rp = ripples[i];
+      const progress = clamp01(rp.radius / rp.maxRadius);
+      const alpha = (1 - progress) * (1 - progress) * 0.58;
+      if (alpha < 0.02) continue;
+
+      const [r, g, b] = rp.rgb;
+      ctx.strokeStyle = `rgba(${r}, ${g}, ${b}, ${alpha.toFixed(3)})`;
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.arc(rp.x, rp.y, rp.radius, 0, Math.PI * 2);
+      ctx.stroke();
+
+      if (rp.radius > 24) {
+        ctx.strokeStyle = `rgba(${r}, ${g}, ${b}, ${(alpha * 0.42).toFixed(3)})`;
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.arc(rp.x, rp.y, rp.radius * 0.72, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+    }
+
+    ctx.restore();
+  }
+
   function drawDigitalGlitch(ctx, width, height, intensity, time) {
     if (intensity <= 0.01) return;
 
@@ -414,191 +655,263 @@
   }
 
   /**
-   * Render one crisp, un-accumulated frame on a pure #000000 black background.
+   * Render one crisp, un-accumulated frame with cursor spotlight, magnetic
+   * code trail, click ripples, and particle interactions.
    */
-  function renderAnimatedFrame(canvas, portraitData, state) {
-    const ctx = canvas.getContext("2d");
-    if (!ctx || !portraitData) {
-      return;
-    }
-
-    const width = canvas.width;
-    const height = canvas.height;
-    const progress = clamp01(state.transformProgress);
-    const time = state.animationTime || 0;
-    const deltaTime = state.deltaTime || 0;
-    const glitchTimer = state.glitchTimer || 0;
-
-    const { particles, particleFontSize, fontSize, flickerCells, ambientParticles } =
-      portraitData;
-
-    // Reset all compositing/shadow state and clear cleanly to pure black
-    ctx.globalCompositeOperation = "source-over";
-    ctx.globalAlpha = 1;
-    ctx.shadowBlur = 0;
-    ctx.fillStyle = "#000000";
-    ctx.fillRect(0, 0, width, height);
-
-    // -----------------------------------------------------------------------
-    // STAGE 1: PARTICLE ASSEMBLY (0 <= progress < 1)
-    // -----------------------------------------------------------------------
-    if (progress < 1) {
-      const assemblyWindow = clamp01((progress - 0.14) / 0.86);
-
-      // Subtle underlayer only during the final 16% as particles lock into pixels
-      if (progress > 0.84) {
-        const settleAlpha = smoothstep((progress - 0.84) / 0.16) * 0.78;
-        ctx.save();
-        ctx.globalAlpha = settleAlpha;
-        ctx.drawImage(baseCanvas, 0, 0);
-        ctx.restore();
+    function renderAnimatedFrame(canvas, portraitData, state, interaction) {
+      const ctx = canvas.getContext("2d");
+      if (!ctx || !portraitData) {
+        return;
       }
 
-      const currentSize =
-        particleFontSize + (fontSize - particleFontSize) * easeInOutCubic(assemblyWindow);
-      ctx.font = `600 ${currentSize.toFixed(1)}px "JetBrains Mono", "Fira Code", ui-monospace, monospace`;
+      const width = canvas.width;
+      const height = canvas.height;
+      const progress = clamp01(state.transformProgress);
+      const time = state.animationTime || 0;
+      const deltaTime = state.deltaTime || 0;
+      const rawDelta = state.rawDelta || 0;
+      const glitchTimer = state.glitchTimer || 0;
+
+      updateInteractivePhysics(portraitData, interaction, rawDelta);
+
+      const { particles, particleFontSize, fontSize, flickerCells, ambientParticles } =
+        portraitData;
+
+      const cursor = interaction ? interaction.cursor : null;
+      const trailParticles = interaction ? interaction.trailParticles : null;
+      const ripples = interaction ? interaction.ripples : null;
+
+      // Reset all state and clear cleanly to pure black
+      ctx.globalCompositeOperation = "source-over";
+      ctx.globalAlpha = 1;
+      ctx.shadowBlur = 0;
+      ctx.fillStyle = "#000000";
+      ctx.fillRect(0, 0, width, height);
+
+      // -----------------------------------------------------------------------
+      // STAGE 1: PARTICLE ASSEMBLY (0 <= progress < 1)
+      // -----------------------------------------------------------------------
+      if (progress < 1) {
+        drawCursorSpotlight(ctx, cursor);
+
+        const assemblyWindow = clamp01((progress - 0.14) / 0.86);
+
+        if (progress > 0.84) {
+          const settleAlpha = smoothstep((progress - 0.84) / 0.16) * 0.78;
+          ctx.save();
+          ctx.globalAlpha = settleAlpha;
+          ctx.drawImage(baseCanvas, 0, 0);
+          ctx.restore();
+        }
+
+        const currentSize =
+          particleFontSize + (fontSize - particleFontSize) * easeInOutCubic(assemblyWindow);
+        ctx.font = `600 ${currentSize.toFixed(1)}px "JetBrains Mono", "Fira Code", ui-monospace, monospace`;
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+
+        const birthFade = smoothstep(progress / 0.08);
+        const tick = Math.floor(time * 9);
+
+        for (let i = 0; i < particles.length; i += 1) {
+          const p = particles[i];
+          const localT = clamp01((assemblyWindow - p.delay) / (1 - p.delay));
+          const pos = computeParticlePosition(p, localT, time);
+          const px = pos.x + p.dispX;
+          const py = pos.y + p.dispY;
+
+          const colorMix = smoothstep((localT - 0.55) / 0.45);
+          let r = Math.round(p.flyRgb[0] + (p.rgb[0] - p.flyRgb[0]) * colorMix);
+          let g = Math.round(p.flyRgb[1] + (p.rgb[1] - p.flyRgb[1]) * colorMix);
+          let b = Math.round(p.flyRgb[2] + (p.rgb[2] - p.flyRgb[2]) * colorMix);
+
+          const settleDamp = localT > 0.7 ? 1 - 0.25 * smoothstep((localT - 0.7) / 0.3) : 1;
+          const flightAlpha = p.flyAlpha * birthFade;
+            let finalAlpha = clamp01(
+              (flightAlpha + (p.baseAlpha - flightAlpha) * colorMix) * settleDamp
+            );
+
+          // Subtle spotlight illumination beneath cursor
+          if (cursor && cursor.active) {
+            const dx = px - cursor.x;
+            const dy = py - cursor.y;
+            if (Math.abs(dx) < SPOTLIGHT_RADIUS && Math.abs(dy) < SPOTLIGHT_RADIUS) {
+              const dist = Math.hypot(dx, dy);
+              if (dist < SPOTLIGHT_RADIUS) {
+                const spot = Math.pow(1 - dist / SPOTLIGHT_RADIUS, 1.5);
+                r = Math.round(r + (PALETTE.cyanGlow[0] - r) * spot * 0.6);
+                g = Math.round(g + (PALETTE.cyanGlow[1] - g) * spot * 0.6);
+                b = Math.round(b + (PALETTE.cyanGlow[2] - b) * spot * 0.6);
+                finalAlpha = Math.min(0.88, finalAlpha + spot * 0.24);
+              }
+            }
+          }
+
+          let drawChar = p.char;
+          if (localT < 0.88 && (p.seed > 0.50 || localT < 0.35)) {
+            const symIdx = Math.floor(getSeed(tick + i, p.seed * 53) * CODE_SYMBOLS.length);
+            drawChar = CODE_SYMBOLS[symIdx];
+          }
+
+          if (localT > 0.04 && localT < 0.88) {
+            const trailT = Math.max(0, localT - 0.035);
+            const trailPos = computeParticlePosition(p, trailT, time);
+            ctx.shadowBlur = 0;
+            ctx.fillStyle = `rgba(${r}, ${g}, ${b}, ${(finalAlpha * 0.24).toFixed(3)})`;
+            ctx.fillText(drawChar, trailPos.x + p.dispX * 0.6, trailPos.y + p.dispY * 0.6);
+          }
+
+          if (p.hasGlow && localT < 0.92) {
+            ctx.shadowColor = `rgba(${r}, ${g}, ${b}, 0.42)`;
+            ctx.shadowBlur = 5;
+          } else {
+            ctx.shadowBlur = 0;
+          }
+
+          ctx.fillStyle = `rgba(${r}, ${g}, ${b}, ${finalAlpha.toFixed(3)})`;
+          ctx.fillText(drawChar, px, py);
+        }
+
+        ctx.shadowBlur = 0;
+        drawClickRipples(ctx, ripples);
+        drawMagneticTrail(ctx, trailParticles);
+        return;
+      }
+
+      // -----------------------------------------------------------------------
+      // STAGE 2 & 3: SETTLED CRISP PORTRAIT + CURSOR INTERACTION
+      // -----------------------------------------------------------------------
+      ctx.drawImage(baseCanvas, 0, 0);
+
+      // Subtle flowing cinematic light wave preserving #000000 black shadows
+      const waveShift = (Math.sin(time * 0.8) * 0.5 + 0.5) * height;
+      ctx.save();
+      ctx.globalCompositeOperation = "multiply";
+      const grad = ctx.createLinearGradient(0, waveShift - 540, width, waveShift + 540);
+      grad.addColorStop(0.0, "rgb(205, 212, 222)");
+      grad.addColorStop(0.30, "rgb(185, 240, 212)");
+      grad.addColorStop(0.52, "rgb(245, 248, 252)");
+      grad.addColorStop(0.74, "rgb(235, 195, 220)");
+      grad.addColorStop(0.90, "rgb(210, 190, 240)");
+      grad.addColorStop(1.0, "rgb(205, 212, 222)");
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, width, height);
+      ctx.restore();
+
+      // Subtle random character flickering
+      ctx.font = `600 ${fontSize}px "JetBrains Mono", "Fira Code", ui-monospace, monospace`;
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
 
-      const birthFade = smoothstep(progress / 0.08);
-      const tick = Math.floor(time * 9);
+      for (let i = 0; i < flickerCells.length; i += 1) {
+        const cell = flickerCells[i];
+        const pulse = Math.sin(time * cell.freq + cell.phase);
+        if (pulse < 0.42 && pulse > -0.70) {
+          continue;
+        }
 
-      for (let i = 0; i < particles.length; i += 1) {
-        const p = particles[i];
-        const localT = clamp01((assemblyWindow - p.delay) / (1 - p.delay));
-        const pos = computeParticlePosition(p, localT, time);
-
-        // Transition smoothly from restrained flight palette to true photo shading,
-        // reducing brightness slightly as overlapping particles settle
-        const colorMix = smoothstep((localT - 0.55) / 0.45);
-        const r = Math.round(p.flyRgb[0] + (p.rgb[0] - p.flyRgb[0]) * colorMix);
-        const g = Math.round(p.flyRgb[1] + (p.rgb[1] - p.flyRgb[1]) * colorMix);
-        const b = Math.round(p.flyRgb[2] + (p.rgb[2] - p.flyRgb[2]) * colorMix);
-
-        const settleDamp = localT > 0.7 ? 1 - 0.25 * smoothstep((localT - 0.7) / 0.3) : 1;
-        const flightAlpha = p.flyAlpha * birthFade;
-        const finalAlpha = clamp01(
-          (flightAlpha + (p.baseAlpha - flightAlpha) * colorMix) * settleDamp
+        ctx.fillStyle = "#000000";
+        ctx.fillRect(
+          cell.targetX - cell.clearW * 0.5,
+          cell.targetY - cell.clearH * 0.5,
+          cell.clearW,
+          cell.clearH
         );
 
-        let drawChar = p.char;
-        if (localT < 0.88 && (p.seed > 0.50 || localT < 0.35)) {
-          const symIdx = Math.floor(getSeed(tick + i, p.seed * 53) * CODE_SYMBOLS.length);
+        let drawChar = cell.char;
+        if (pulse > 0.76) {
+          const tick = Math.floor(time * 6 + cell.seed * 31);
+          const symIdx = Math.floor(getSeed(tick, cell.seed * 73) * CODE_SYMBOLS.length);
           drawChar = CODE_SYMBOLS[symIdx];
         }
 
-        // Crisp analytic motion trail (only while actively moving, zero accumulation)
-        if (localT > 0.04 && localT < 0.88) {
-          const trailT = Math.max(0, localT - 0.035);
-          const trailPos = computeParticlePosition(p, trailT, time);
-          ctx.shadowBlur = 0;
-          ctx.fillStyle = `rgba(${r}, ${g}, ${b}, ${(finalAlpha * 0.24).toFixed(3)})`;
-          ctx.fillText(drawChar, trailPos.x, trailPos.y);
+        let r = cell.rgb[0];
+        let g = cell.rgb[1];
+        let b = cell.rgb[2];
+        let alpha = cell.baseAlpha;
+
+        if (pulse > 0.82) {
+          if (cell.seed > 0.376) {
+            r = PALETTE.neonGreen[0]; g = PALETTE.neonGreen[1]; b = PALETTE.neonGreen[2];
+          } else if (cell.seed > 0.362) {
+            r = PALETTE.softPink[0]; g = PALETTE.softPink[1]; b = PALETTE.softPink[2];
+          } else if (cell.seed < 0.350) {
+            r = PALETTE.mutedPurple[0]; g = PALETTE.mutedPurple[1]; b = PALETTE.mutedPurple[2];
+          } else {
+            r = PALETTE.highlightWhite[0]; g = PALETTE.highlightWhite[1]; b = PALETTE.highlightWhite[2];
+          }
+          alpha = Math.min(0.92, alpha + 0.18);
+        } else if (pulse < -0.70) {
+          alpha = Math.max(0.14, alpha * 0.45);
         }
 
-        // Small localized glow on selected particles only (never full-canvas fog)
-        if (p.hasGlow && localT < 0.92) {
-          ctx.shadowColor = `rgba(${r}, ${g}, ${b}, 0.42)`;
-          ctx.shadowBlur = 5;
-        } else {
-          ctx.shadowBlur = 0;
+        ctx.fillStyle = `rgba(${r}, ${g}, ${b}, ${alpha.toFixed(3)})`;
+        ctx.fillText(drawChar, cell.targetX, cell.targetY);
+      }
+
+      // Soft spotlight aura & interactive cyan-green illumination on nearby ASCII chars
+      drawCursorSpotlight(ctx, cursor);
+
+      const hasCursor = Boolean(cursor && cursor.active);
+      for (let i = 0; i < particles.length; i += 1) {
+        const p = particles[i];
+        const isDisplaced = Math.abs(p.dispX) > 0.25 || Math.abs(p.dispY) > 0.25;
+
+        let spot = 0;
+        if (hasCursor) {
+          const dx = p.targetX - cursor.x;
+          const dy = p.targetY - cursor.y;
+          if (Math.abs(dx) < SPOTLIGHT_RADIUS && Math.abs(dy) < SPOTLIGHT_RADIUS) {
+            const dist = Math.hypot(dx, dy);
+            if (dist < SPOTLIGHT_RADIUS) {
+              spot = Math.pow(1 - dist / SPOTLIGHT_RADIUS, 1.6);
+            }
+          }
         }
 
-        ctx.fillStyle = `rgba(${r}, ${g}, ${b}, ${finalAlpha.toFixed(3)})`;
-        ctx.fillText(drawChar, pos.x, pos.y);
-      }
-
-      ctx.shadowBlur = 0;
-      return;
-    }
-
-    // -----------------------------------------------------------------------
-    // STAGE 2 & 3: SETTLED CRISP PORTRAIT + SUBTLE GLITCH & FLICKERING
-    // -----------------------------------------------------------------------
-    ctx.drawImage(baseCanvas, 0, 0);
-
-    // Subtle flowing cinematic light wave preserving #000000 black shadows
-    const waveShift = (Math.sin(time * 0.8) * 0.5 + 0.5) * height;
-    ctx.save();
-    ctx.globalCompositeOperation = "multiply";
-    const grad = ctx.createLinearGradient(0, waveShift - 540, width, waveShift + 540);
-    grad.addColorStop(0.0, "rgb(205, 212, 222)");
-    grad.addColorStop(0.30, "rgb(185, 240, 212)"); // subtle dark/neon green wave
-    grad.addColorStop(0.52, "rgb(245, 248, 252)"); // crisp balanced highlight
-    grad.addColorStop(0.74, "rgb(235, 195, 220)"); // soft pink wave
-    grad.addColorStop(0.90, "rgb(210, 190, 240)"); // muted purple wave
-    grad.addColorStop(1.0, "rgb(205, 212, 222)");
-    ctx.fillStyle = grad;
-    ctx.fillRect(0, 0, width, height);
-    ctx.restore();
-
-    // Subtle random character flickering
-    ctx.font = `600 ${fontSize}px "JetBrains Mono", "Fira Code", ui-monospace, monospace`;
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
-
-    for (let i = 0; i < flickerCells.length; i += 1) {
-      const cell = flickerCells[i];
-      const pulse = Math.sin(time * cell.freq + cell.phase);
-      if (pulse < 0.42 && pulse > -0.70) {
-        continue;
-      }
-
-      ctx.fillStyle = "#000000";
-      ctx.fillRect(
-        cell.targetX - cell.clearW * 0.5,
-        cell.targetY - cell.clearH * 0.5,
-        cell.clearW,
-        cell.clearH
-      );
-
-      let drawChar = cell.char;
-      if (pulse > 0.76) {
-        const tick = Math.floor(time * 6 + cell.seed * 31);
-        const symIdx = Math.floor(getSeed(tick, cell.seed * 73) * CODE_SYMBOLS.length);
-        drawChar = CODE_SYMBOLS[symIdx];
-      }
-
-      let r = cell.rgb[0];
-      let g = cell.rgb[1];
-      let b = cell.rgb[2];
-      let alpha = cell.baseAlpha;
-
-      if (pulse > 0.82) {
-        if (cell.seed > 0.376) {
-          r = PALETTE.neonGreen[0]; g = PALETTE.neonGreen[1]; b = PALETTE.neonGreen[2];
-        } else if (cell.seed > 0.362) {
-          r = PALETTE.softPink[0]; g = PALETTE.softPink[1]; b = PALETTE.softPink[2];
-        } else if (cell.seed < 0.350) {
-          r = PALETTE.mutedPurple[0]; g = PALETTE.mutedPurple[1]; b = PALETTE.mutedPurple[2];
-        } else {
-          r = PALETTE.highlightWhite[0]; g = PALETTE.highlightWhite[1]; b = PALETTE.highlightWhite[2];
+        if (!isDisplaced && spot <= 0.02) {
+          continue;
         }
-        alpha = Math.min(0.92, alpha + 0.18);
-      } else if (pulse < -0.70) {
-        alpha = Math.max(0.14, alpha * 0.45);
+
+        // Erase resting spot and redraw displaced / spotlight-illuminated character
+        ctx.fillStyle = "#000000";
+        ctx.fillRect(
+          p.targetX - p.clearW * 0.5,
+          p.targetY - p.clearH * 0.5,
+          p.clearW,
+          p.clearH
+        );
+
+        const tint = Math.min(1, spot * 0.78 + (isDisplaced ? 0.35 : 0));
+        const r = Math.round(p.rgb[0] + (PALETTE.cyanGlow[0] - p.rgb[0]) * tint);
+        const g = Math.round(p.rgb[1] + (PALETTE.cyanGlow[1] - p.rgb[1]) * tint);
+        const b = Math.round(p.rgb[2] + (PALETTE.cyanGlow[2] - p.rgb[2]) * tint);
+        const alpha = Math.min(0.88, p.baseAlpha + spot * 0.28 + (isDisplaced ? 0.14 : 0));
+
+        ctx.fillStyle = `rgba(${r}, ${g}, ${b}, ${alpha.toFixed(3)})`;
+        ctx.fillText(p.char, p.targetX + p.dispX, p.targetY + p.dispY);
       }
 
-      ctx.fillStyle = `rgba(${r}, ${g}, ${b}, ${alpha.toFixed(3)})`;
-      ctx.fillText(drawChar, cell.targetX, cell.targetY);
-    }
+      drawAmbientParticles(ctx, width, height, ambientParticles, time, deltaTime);
+      drawClickRipples(ctx, ripples);
+      drawMagneticTrail(ctx, trailParticles);
 
-    drawAmbientParticles(ctx, width, height, ambientParticles, time, deltaTime);
-
-    if (glitchTimer > 0) {
-      const burstStrength = clamp01(glitchTimer / 0.45);
-      drawDigitalGlitch(ctx, width, height, burstStrength, time);
-    } else {
-      const microCycle = time % 8.0;
-      if (microCycle > 7.84) {
-        drawDigitalGlitch(ctx, width, height, 0.32, time);
+      if (glitchTimer > 0) {
+        const burstStrength = clamp01(glitchTimer / 0.45);
+        drawDigitalGlitch(ctx, width, height, burstStrength, time);
+      } else {
+        const microCycle = time % 8.0;
+        if (microCycle > 7.84) {
+          drawDigitalGlitch(ctx, width, height, 0.32, time);
+        }
       }
     }
-  }
 
-  global.PortraitRenderer = {
-    createPortraitData,
-    randomizeParticleStarts,
-    renderAnimatedFrame,
-  };
-})(window);
+    global.PortraitRenderer = {
+      createPortraitData,
+      randomizeParticleStarts,
+      renderAnimatedFrame,
+      TRAIL_SYMBOLS,
+      TRAIL_COLORS,
+    };
+  }) (window);

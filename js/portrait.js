@@ -1,28 +1,29 @@
 /**
- * Living Code Portrait — Cinematic Reveal & Living Code Engine
- * 1. Precomputes a high-detail object-fit: cover ASCII portrait on baseCanvas
- *    (so the source image is never reprocessed during animation frames).
- * 2. Animation 1 (progress 0 -> 1): Top-to-bottom row-by-row code reveal with
- *    falling digital code and a glowing horizontal scanning line.
- * 3. Animation 2 (progress >= 1): Living ASCII portrait with flickering symbols,
- *    flowing neon light waves, subtle green/white/pink/purple tints, occasional
- *    edge rain, and staggered fade-in Reel text overlay.
+ * Living Code Portrait — Restrained Cinematic Particle-to-ASCII Engine (1920 x 1080)
+ *
+ * - Clears cleanly to pure #000000 black on every frame (zero accumulated brightness).
+ * - Uses a restrained dark-green, neon-green, soft-pink, muted-purple, and rare-white
+ *   palette with controlled character opacity and zero overexposed bloom fog.
+ * - Physically eases thousands of code characters from random positions to their exact
+ *   target pixels in the uploaded photograph, followed by a subtle glitch transition
+ *   and crisp living-code portrait effects.
  */
 
 (function (global) {
   "use strict";
 
   const ASCII_RAMP = "  .,:;~-=+*01%&#@";
-  const CODE_SYMBOLS = ["0", "1", "@", "#", "%", "&", "*", "+", "="];
+  const CODE_SYMBOLS = ["0", "1", "@", "#", "%", "*", "+", "=", "&", ";", "/"];
 
-  const ACCENT_PALETTE = [
-    [0, 255, 136],   // Neon green
-    [248, 250, 252], // Bright white
-    [255, 46, 151],  // Neon pink
-    [168, 85, 247],  // Electric purple
-  ];
+  // Restrained, moody digital-code palette
+  const PALETTE = {
+    darkGreen: [20, 132, 74],
+    neonGreen: [0, 215, 118],
+    softPink: [216, 72, 148],
+    mutedPurple: [130, 78, 198],
+    highlightWhite: [232, 238, 245],
+  };
 
-  // Offscreen sampling & cached base portrait canvases
   const sampleCanvas = document.createElement("canvas");
   const sampleCtx = sampleCanvas.getContext("2d", {
     willReadFrequently: true,
@@ -40,6 +41,11 @@
     return t * t * (3 - 2 * t);
   }
 
+  function easeInOutCubic(t) {
+    const x = clamp01(t);
+    return x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2;
+  }
+
   function densityToGridMetrics(density) {
     const clamped = Math.min(100, Math.max(10, Number(density) || 60));
     const ratio = (clamped - 10) / 90;
@@ -47,7 +53,7 @@
     const colStep = Math.max(3.6, fontSize * 0.62);
     const rowStep = Math.max(5.5, fontSize * 0.94);
 
-    return { fontSize, colStep, rowStep };
+    return { fontSize, colStep, rowStep, densityRatio: ratio };
   }
 
   function getSeed(x, y) {
@@ -68,70 +74,111 @@
   function adjustLuminance(rawLuminance, brightnessPercent) {
     const brightnessFactor = Math.min(2.0, Math.max(0.5, brightnessPercent / 100));
     const gamma = 1 / brightnessFactor;
-    const normalized = clamp01((rawLuminance - 18) / 225);
+    const normalized = clamp01((rawLuminance - 20) / 225);
     const brightAdjusted = Math.pow(normalized, gamma);
     return brightAdjusted * brightAdjusted * (3 - 2 * brightAdjusted);
   }
 
   /**
-   * High-contrast white/grey photographic shading with subtle green, pink, and
-   * purple terminal character highlights.
+   * Restrained, high-contrast colors for the final assembled photograph.
    */
   function getCharacterStyle(contrastLevel, seed) {
-    if (seed > 0.92 && contrastLevel > 0.28) {
-      return { rgb: [72, 255, 168], alpha: 0.45 + 0.50 * contrastLevel }; // Green
+    if (seed > 0.90 && contrastLevel > 0.24) {
+      // Neon green / dark green variation
+      const rgb = contrastLevel > 0.55 ? PALETTE.neonGreen : PALETTE.darkGreen;
+      return { rgb, alpha: 0.34 + 0.46 * contrastLevel };
     }
-    if (seed < 0.05 && contrastLevel > 0.25) {
-      return { rgb: [255, 92, 178], alpha: 0.42 + 0.52 * contrastLevel }; // Pink
+    if (seed < 0.05 && contrastLevel > 0.26) {
+      return { rgb: PALETTE.softPink, alpha: 0.32 + 0.45 * contrastLevel };
     }
     if (seed > 0.48 && seed < 0.52 && contrastLevel > 0.22) {
-      return { rgb: [184, 118, 255], alpha: 0.42 + 0.48 * contrastLevel }; // Purple
+      return { rgb: PALETTE.mutedPurple, alpha: 0.34 + 0.44 * contrastLevel };
     }
 
-    const shade = Math.round(95 + 160 * contrastLevel);
-    const alpha = 0.32 + 0.68 * contrastLevel;
+    // Crisp dark-grey to controlled white shading (rare pure bright peaks)
+    const shade = Math.round(80 + 158 * contrastLevel);
+    const alpha = 0.28 + 0.62 * contrastLevel;
     return {
-      rgb: [shade, shade, Math.min(255, shade + 6)],
+      rgb: [shade, shade, Math.min(242, shade + 4)],
       alpha,
     };
   }
 
-  function createRainDrops(canvasWidth, canvasHeight) {
-    const colCount = 64;
-    const spacing = canvasWidth / colCount;
-    const drops = [];
+  /**
+   * Choose restrained in-flight particle color (mostly dark/neon green,
+   * soft pink, muted purple; white reserved only for rare highlights).
+   */
+  function getFlightStyle(level, seed) {
+    if (level > 0.84 && seed > 0.72) {
+      return { rgb: PALETTE.highlightWhite, alpha: 0.68, hasGlow: true };
+    }
+    if (seed < 0.42) {
+      return { rgb: PALETTE.darkGreen, alpha: 0.46, hasGlow: false };
+    }
+    if (seed < 0.70) {
+      return { rgb: PALETTE.neonGreen, alpha: 0.54, hasGlow: seed > 0.64 };
+    }
+    if (seed < 0.85) {
+      return { rgb: PALETTE.softPink, alpha: 0.48, hasGlow: seed > 0.82 };
+    }
+    return { rgb: PALETTE.mutedPurple, alpha: 0.46, hasGlow: false };
+  }
 
-    for (let c = 0; c < colCount; c += 1) {
-      const seed = getSeed(c + 1, colCount * 7);
-      drops.push({
-        x: Math.round((c + 0.5) * spacing),
-        y: -seed * 320,
-        speed: 190 + seed * 230,
-        trailLength: 6 + Math.floor(seed * 7),
-        stepY: 20,
-        color: ACCENT_PALETTE[c % ACCENT_PALETTE.length],
+  function randomizeParticleStarts(portraitData, canvasWidth, canvasHeight) {
+    if (!portraitData || !portraitData.particles) {
+      return;
+    }
+
+    const particles = portraitData.particles;
+    for (let i = 0; i < particles.length; i += 1) {
+      const p = particles[i];
+      p.startX = Math.random() * canvasWidth;
+      p.startY = Math.random() * canvasHeight;
+      p.driftAmpX = (Math.random() - 0.5) * 70;
+      p.driftAmpY = (Math.random() - 0.5) * 70;
+      p.driftFreq = 1.1 + Math.random() * 1.9;
+      p.arcX = (Math.random() - 0.5) * 210;
+      p.arcY = (Math.random() - 0.5) * 160;
+      p.delay = Math.random() * 0.20;
+    }
+
+    const ambient = portraitData.ambientParticles || [];
+    for (let j = 0; j < ambient.length; j += 1) {
+      ambient[j].x = Math.random() * canvasWidth;
+      ambient[j].y = Math.random() * canvasHeight;
+    }
+  }
+
+  function createAmbientParticles(canvasWidth, canvasHeight) {
+    const count = 80;
+    const ambientColors = [
+      PALETTE.darkGreen,
+      PALETTE.neonGreen,
+      PALETTE.softPink,
+      PALETTE.mutedPurple,
+    ];
+    const list = [];
+
+    for (let i = 0; i < count; i += 1) {
+      const seed = getSeed(i + 3, count);
+      list.push({
+        x: Math.random() * canvasWidth,
+        y: Math.random() * canvasHeight,
+        vx: (seed - 0.5) * 24,
+        vy: -14 - seed * 24,
+        symbol: CODE_SYMBOLS[i % CODE_SYMBOLS.length],
+        rgb: ambientColors[i % ambientColors.length],
+        size: 10 + Math.floor(seed * 5),
+        phase: seed * Math.PI * 2,
         seed,
       });
     }
-
-    return drops;
+    return list;
   }
 
   /**
-   * Reset rain drops near the top of the screen for the beginning of the reveal.
-   */
-  function resetRainDrops(portraitData) {
-    if (!portraitData || !portraitData.rainDrops) {
-      return;
-    }
-    const drops = portraitData.rainDrops;
-    for (let i = 0; i < drops.length; i += 1) {
-      drops[i].y = -drops[i].seed * 360;
-    }
-  }
-
-  /**
-   * Sample the photo once and build baseCanvas + row buckets + flicker cells.
+   * Sample the source photograph ONCE into baseCanvas, flying particles, and
+   * subtle flicker cells.
    */
   function createPortraitData(
     image,
@@ -139,13 +186,14 @@
     canvasHeight,
     density,
     brightnessPercent,
-    existingRainDrops
+    existingAmbient
   ) {
     if (!sampleCtx || !baseCtx) {
       throw new Error("Offscreen 2D canvas context is not available.");
     }
 
-    const { fontSize, colStep, rowStep } = densityToGridMetrics(density);
+    const { fontSize, colStep, rowStep, densityRatio } =
+      densityToGridMetrics(density);
     const { drawWidth, drawHeight, offsetX, offsetY } = coverImageToCanvas(
       image.naturalWidth,
       image.naturalHeight,
@@ -170,15 +218,12 @@
     baseCtx.textAlign = "center";
     baseCtx.textBaseline = "middle";
 
+    const allLitCells = [];
     const flickerCells = [];
-    const rowBuckets = [];
-    let totalChars = 0;
-    let rowIdx = 0;
 
     for (let y = rowStep * 0.5; y < canvasHeight; y += rowStep) {
       const py = Math.min(canvasHeight - 1, Math.floor(y));
       const rowOffset = py * canvasWidth;
-      const bucket = [];
 
       for (let x = colStep * 0.5; x < canvasWidth; x += colStep) {
         const px = Math.min(canvasWidth - 1, Math.floor(x));
@@ -208,204 +253,168 @@
 
         baseCtx.fillStyle = `rgba(${cr}, ${cg}, ${cb}, ${style.alpha.toFixed(3)})`;
         baseCtx.fillText(char, x, y);
-        totalChars += 1;
 
-        const cellObj = {
-          x,
-          y,
+        const cellData = {
+          targetX: x,
+          targetY: y,
           clearW: colStep + 0.8,
           clearH: rowStep + 0.8,
-          baseChar: char,
+          char,
           level,
           rgb: style.rgb,
           baseAlpha: style.alpha,
           seed,
           phase: seed * Math.PI * 2,
-          freq: 3.0 + seed * 6.5,
+          freq: 2.8 + seed * 5.8,
         };
 
-        // Keep ~18% of cells per row for crisp scanline construction sparkles
-        if (seed > 0.82) {
-          bucket.push(cellObj);
-        }
+        allLitCells.push(cellData);
 
-        // Keep ~5.5% of visible cells for ongoing post-reveal flickering
-        if (seed > 0.34 && seed < 0.395 && level > 0.16) {
-          flickerCells.push(cellObj);
+        if (seed > 0.34 && seed < 0.39 && level > 0.18) {
+          flickerCells.push(cellData);
         }
       }
-
-      rowBuckets[rowIdx] = bucket;
-      rowIdx += 1;
     }
 
-    return {
-      totalChars,
+    // Keep 2,800–3,800 well-spaced particles so assembly is sharp, dark, and 60 FPS
+    const targetBudget = Math.round(2800 + densityRatio * 1000);
+    const stride = Math.max(1, Math.floor(allLitCells.length / targetBudget));
+    const particles = [];
+
+    for (let i = 0; i < allLitCells.length; i += stride) {
+      const cell = allLitCells[i];
+      const flight = getFlightStyle(cell.level, cell.seed);
+
+      particles.push({
+        targetX: cell.targetX,
+        targetY: cell.targetY,
+        char: cell.char,
+        rgb: cell.rgb,
+        baseAlpha: cell.baseAlpha,
+        flyRgb: flight.rgb,
+        flyAlpha: flight.alpha,
+        hasGlow: flight.hasGlow,
+        level: cell.level,
+        seed: cell.seed,
+        phase: cell.phase,
+        startX: 0,
+        startY: 0,
+        driftAmpX: 0,
+        driftAmpY: 0,
+        driftFreq: 1.4,
+        arcX: 0,
+        arcY: 0,
+        delay: 0,
+      });
+    }
+
+    const portraitData = {
+      totalChars: allLitCells.length,
       fontSize,
-      colStep,
-      rowStep,
-      rowBuckets,
+      particleFontSize: Math.max(8, Math.round(fontSize * 1.15)),
+      particles,
       flickerCells,
-      rainDrops:
-        Array.isArray(existingRainDrops) && existingRainDrops.length > 0
-          ? existingRainDrops
-          : createRainDrops(canvasWidth, canvasHeight),
+      ambientParticles:
+        Array.isArray(existingAmbient) && existingAmbient.length > 0
+          ? existingAmbient
+          : createAmbientParticles(canvasWidth, canvasHeight),
+    };
+
+    randomizeParticleStarts(portraitData, canvasWidth, canvasHeight);
+    return portraitData;
+  }
+
+  function computeParticlePosition(p, localT, time) {
+    const eased = easeInOutCubic(localT);
+    const floatStrength = 1 - eased;
+    const floatX = Math.sin(time * p.driftFreq + p.phase) * p.driftAmpX * floatStrength;
+    const floatY = Math.cos(time * p.driftFreq + p.phase) * p.driftAmpY * floatStrength;
+    const arcFactor = Math.sin(localT * Math.PI);
+
+    return {
+      x:
+        p.startX +
+        floatX +
+        (p.targetX - (p.startX + floatX)) * eased +
+        p.arcX * arcFactor,
+      y:
+        p.startY +
+        floatY +
+        (p.targetY - (p.startY + floatY)) * eased +
+        p.arcY * arcFactor,
+      eased,
     };
   }
 
   /**
-   * Face-safe outer mask for subtle post-reveal digital rain around the portrait.
+   * Subtle digital slice glitch with restrained low-opacity scan accents
+   * (no white flashes or full-canvas brightening).
    */
-  function getPostRevealRainMask(x, y, width, height) {
-    const nx = (x - width * 0.5) / (width * 0.28);
-    const ny = (y - height * 0.50) / (height * 0.44);
-    const dist = Math.hypot(nx, ny);
+  function drawDigitalGlitch(ctx, width, height, intensity, time) {
+    if (intensity <= 0.01) return;
 
-    if (dist <= 0.85) {
-      return 0;
+    const sliceCount = Math.max(2, Math.round(5 * intensity));
+    const tick = Math.floor(time * 28);
+    const glitchColors = [PALETTE.neonGreen, PALETTE.softPink, PALETTE.mutedPurple];
+
+    ctx.save();
+    ctx.globalCompositeOperation = "source-over";
+    ctx.shadowBlur = 0;
+
+    for (let s = 0; s < sliceCount; s += 1) {
+      const sy = Math.floor(getSeed(tick, s + 11) * (height - 70));
+      const sh = Math.floor(12 + getSeed(s + 3, tick) * 44);
+      const shiftX = Math.round((getSeed(tick + s, s * 5) - 0.5) * 26 * intensity);
+
+      ctx.drawImage(ctx.canvas, 0, sy, width, sh, shiftX, sy, width, sh);
+
+      if (getSeed(s, tick + 7) > 0.62) {
+        const col = glitchColors[s % glitchColors.length];
+        ctx.fillStyle = `rgba(${col[0]}, ${col[1]}, ${col[2]}, ${(0.07 * intensity).toFixed(3)})`;
+        ctx.fillRect(0, sy, width, 2);
+      }
     }
-    if (dist >= 1.35) {
-      return 1;
-    }
-    return (dist - 0.85) / 0.50;
+    ctx.restore();
   }
 
-  /**
-   * Draw digital falling code characters:
-   * - During reveal: subtle falling code from top across the dark unrevealed region
-   * - After reveal: occasional digital rain framing the outer portrait edges
-   */
-  function drawFallingCodeRain(
-    ctx,
-    width,
-    height,
-    rainDrops,
-    scanY,
-    isRevealing,
-    time,
-    deltaTime
-  ) {
-    ctx.font = '600 15px "JetBrains Mono", "Fira Code", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
+  function drawAmbientParticles(ctx, width, height, ambient, time, deltaTime) {
+    ctx.save();
+    ctx.shadowBlur = 0;
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
 
-    for (let i = 0; i < rainDrops.length; i += 1) {
-      const drop = rainDrops[i];
-      drop.y += drop.speed * deltaTime;
+    for (let i = 0; i < ambient.length; i += 1) {
+      const p = ambient[i];
+      p.x += p.vx * deltaTime;
+      p.y += p.vy * deltaTime;
 
-      const trailSpan = drop.trailLength * drop.stepY;
-      if (drop.y - trailSpan > height) {
-        drop.y = -drop.stepY;
-      }
+      if (p.y < -20) p.y = height + 20;
+      if (p.x < -20) p.x = width + 20;
+      if (p.x > width + 20) p.x = -20;
 
-      // After reveal, keep rain occasional (~55% of columns) around outer edges
-      if (!isRevealing && drop.seed > 0.58) {
+      const nx = (p.x - width * 0.5) / (width * 0.28);
+      const ny = (p.y - height * 0.5) / (height * 0.44);
+      const dist = Math.hypot(nx, ny);
+      if (dist < 0.88) {
         continue;
       }
 
-      const [r, g, b] = drop.color;
+      const edgeMask = clamp01((dist - 0.88) / 0.42);
+      const pulse = 0.4 + 0.6 * Math.sin(time * 2.0 + p.phase);
+      const alpha = edgeMask * pulse * 0.42;
+      if (alpha < 0.03) continue;
 
-      for (let t = 0; t < drop.trailLength; t += 1) {
-        const charY = drop.y - t * drop.stepY;
-        if (charY < -16 || charY > height + 16) {
-          continue;
-        }
-
-        let visibility = 1;
-        if (isRevealing) {
-          // Keep pre-reveal code rain inside the dark unrevealed region (or near y=0 at start)
-          if (charY < scanY - 8) {
-            continue;
-          }
-          // Slightly dimmer further down so top-falling streams stand out cleanly
-          const distBelow = charY - scanY;
-          visibility = distBelow < 520 ? 0.85 : 0.45;
-        } else {
-          visibility = getPostRevealRainMask(drop.x, charY, width, height) * 0.55;
-        }
-
-        if (visibility <= 0.03) {
-          continue;
-        }
-
-        const fade = 1 - t / drop.trailLength;
-        const alpha = fade * (t === 0 ? 0.72 : 0.42) * visibility;
-        if (alpha < 0.03) {
-          continue;
-        }
-
-        const tick = Math.floor(time * 6 + i * 5 + t * 3);
-        const symbol =
-          CODE_SYMBOLS[
-            Math.floor(getSeed(tick, i + t) * CODE_SYMBOLS.length)
-          ];
-
-        if (t === 0) {
-          ctx.fillStyle = `rgba(248, 250, 252, ${alpha.toFixed(3)})`;
-        } else {
-          ctx.fillStyle = `rgba(${r}, ${g}, ${b}, ${alpha.toFixed(3)})`;
-        }
-
-        ctx.fillText(symbol, drop.x, charY);
-      }
-    }
-  }
-
-  /**
-   * Draw the glowing horizontal scanning line that constructs the ASCII portrait.
-   */
-  function drawScanningLine(ctx, width, scanY, revealProgress, time) {
-    const fadeOut = revealProgress > 0.94 ? 1 - (revealProgress - 0.94) / 0.06 : 1;
-    const intensity = clamp01(fadeOut);
-    if (intensity <= 0.01) {
-      return;
-    }
-
-    ctx.save();
-
-    // Soft neon vertical aura around the scanline
-    const glowHeight = 56;
-    const aura = ctx.createLinearGradient(0, scanY - glowHeight, 0, scanY + glowHeight);
-    aura.addColorStop(0.0, "rgba(168, 85, 247, 0)");
-    aura.addColorStop(0.28, `rgba(255, 46, 151, ${(0.12 * intensity).toFixed(3)})`);
-    aura.addColorStop(0.46, `rgba(0, 255, 136, ${(0.34 * intensity).toFixed(3)})`);
-    aura.addColorStop(0.50, `rgba(248, 255, 252, ${(0.55 * intensity).toFixed(3)})`);
-    aura.addColorStop(0.54, `rgba(0, 255, 136, ${(0.30 * intensity).toFixed(3)})`);
-    aura.addColorStop(0.76, `rgba(168, 85, 247, ${(0.10 * intensity).toFixed(3)})`);
-    aura.addColorStop(1.0, "rgba(0, 255, 136, 0)");
-
-    ctx.fillStyle = aura;
-    ctx.fillRect(0, scanY - glowHeight, width, glowHeight * 2);
-
-    // Crisp glowing horizontal beam
-    ctx.shadowColor = `rgba(0, 255, 136, ${(0.9 * intensity).toFixed(3)})`;
-    ctx.shadowBlur = 18;
-    ctx.fillStyle = `rgba(235, 255, 245, ${(0.92 * intensity).toFixed(3)})`;
-    ctx.fillRect(0, scanY - 1.5, width, 3);
-
-    // Subtle sparking code glyphs right along the scanning edge
-    ctx.shadowBlur = 8;
-    ctx.font = '700 12px "JetBrains Mono", "Fira Code", ui-monospace, monospace';
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
-
-    const sparkCount = 26;
-    const tick = Math.floor(time * 18);
-    for (let s = 0; s < sparkCount; s += 1) {
-      const seed = getSeed(tick, s + 1);
-      const sx = seed * width;
-      const sy = scanY + (getSeed(s, tick) - 0.5) * 14;
-      const ch = CODE_SYMBOLS[Math.floor(seed * CODE_SYMBOLS.length)];
-      const col = ACCENT_PALETTE[s % ACCENT_PALETTE.length];
-      ctx.fillStyle = `rgba(${col[0]}, ${col[1]}, ${col[2]}, ${(0.85 * intensity).toFixed(3)})`;
-      ctx.fillText(ch, sx, sy);
+      const [r, g, b] = p.rgb;
+      ctx.font = `600 ${p.size}px "JetBrains Mono", "Fira Code", ui-monospace, monospace`;
+      ctx.fillStyle = `rgba(${r}, ${g}, ${b}, ${alpha.toFixed(3)})`;
+      ctx.fillText(p.symbol, p.x, p.y);
     }
 
     ctx.restore();
   }
 
   /**
-   * Draw one frame of the cinematic reveal or post-reveal living code portrait.
+   * Render one crisp, un-accumulated frame on a pure #000000 black background.
    */
   function renderAnimatedFrame(canvas, portraitData, state) {
     const ctx = canvas.getContext("2d");
@@ -415,172 +424,181 @@
 
     const width = canvas.width;
     const height = canvas.height;
-
-    const revealProgress = clamp01(state.revealProgress);
+    const progress = clamp01(state.transformProgress);
     const time = state.animationTime || 0;
     const deltaTime = state.deltaTime || 0;
+    const glitchTimer = state.glitchTimer || 0;
 
-    const isRevealing = revealProgress < 1;
+    const { particles, particleFontSize, fontSize, flickerCells, ambientParticles } =
+      portraitData;
 
-    // Gentle ease so reveal starts visibly at y=0 and sweeps smoothly to bottom
-    const scanProgress = isRevealing
-      ? 0.45 * revealProgress + 0.55 * smoothstep(revealProgress)
-      : 1;
-    const scanY = scanProgress * height;
-
-    const { rowStep, rowBuckets, flickerCells, fontSize, rainDrops } = portraitData;
-    const revealedRowCount = isRevealing
-      ? Math.min(rowBuckets.length, Math.floor(scanY / rowStep))
-      : rowBuckets.length;
-    const revealedHeight = isRevealing
-      ? Math.min(height, revealedRowCount * rowStep)
-      : height;
-
-    // 1. Pure black canvas base
+    // Reset all compositing/shadow state and clear cleanly to pure black
+    ctx.globalCompositeOperation = "source-over";
+    ctx.globalAlpha = 1;
+    ctx.shadowBlur = 0;
     ctx.fillStyle = "#000000";
     ctx.fillRect(0, 0, width, height);
 
-    // 2. Falling digital code (in unrevealed dark region during reveal, outer edges after)
-    drawFallingCodeRain(
-      ctx,
-      width,
-      height,
-      rainDrops,
-      scanY,
-      isRevealing,
-      time,
-      deltaTime
-    );
+    // -----------------------------------------------------------------------
+    // STAGE 1: PARTICLE ASSEMBLY (0 <= progress < 1)
+    // -----------------------------------------------------------------------
+    if (progress < 1) {
+      const assemblyWindow = clamp01((progress - 0.14) / 0.86);
 
-    // 3. Progressive row-by-row revealed ASCII portrait
-    if (revealedHeight > 0) {
-      ctx.drawImage(
-        baseCanvas,
-        0,
-        0,
-        width,
-        revealedHeight,
-        0,
-        0,
-        width,
-        revealedHeight
-      );
+      // Subtle underlayer only during the final 16% as particles lock into pixels
+      if (progress > 0.84) {
+        const settleAlpha = smoothstep((progress - 0.84) / 0.16) * 0.78;
+        ctx.save();
+        ctx.globalAlpha = settleAlpha;
+        ctx.drawImage(baseCanvas, 0, 0);
+        ctx.restore();
+      }
 
-      // Gentle flowing light wave (white, green, pink, purple) preserving #000000 shadows
-      const waveShift = (Math.sin(time * 0.9) * 0.5 + 0.5) * height;
-      ctx.save();
-      ctx.globalCompositeOperation = "multiply";
-      const grad = ctx.createLinearGradient(0, waveShift - 520, width, waveShift + 520);
-      grad.addColorStop(0.0, "rgb(218, 222, 232)");
-      grad.addColorStop(0.28, "rgb(200, 255, 228)"); // subtle green wave
-      grad.addColorStop(0.50, "rgb(255, 255, 255)"); // crisp white wave
-      grad.addColorStop(0.72, "rgb(255, 208, 236)"); // subtle pink wave
-      grad.addColorStop(0.88, "rgb(228, 206, 255)"); // subtle purple wave
-      grad.addColorStop(1.0, "rgb(218, 222, 232)");
-      ctx.fillStyle = grad;
-      ctx.fillRect(0, 0, width, revealedHeight);
-      ctx.restore();
-
-      ctx.font = `600 ${fontSize}px "JetBrains Mono", "Fira Code", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace`;
+      const currentSize =
+        particleFontSize + (fontSize - particleFontSize) * easeInOutCubic(assemblyWindow);
+      ctx.font = `600 ${currentSize.toFixed(1)}px "JetBrains Mono", "Fira Code", ui-monospace, monospace`;
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
 
-      // Active construction band just behind the scanning line
-      if (isRevealing && revealedRowCount > 0) {
-        const bandStart = Math.max(0, revealedRowCount - 9);
-        const tick = Math.floor(time * 22);
-        for (let r = bandStart; r < revealedRowCount; r += 1) {
-          const bucket = rowBuckets[r];
-          if (!bucket) continue;
-          const rowDepth = (revealedRowCount - r) / 9; // 0 at scanline -> 1 deeper up
+      const birthFade = smoothstep(progress / 0.08);
+      const tick = Math.floor(time * 9);
 
-          for (let c = 0; c < bucket.length; c += 1) {
-            const cell = bucket[c];
-            ctx.fillStyle = "#000000";
-            ctx.fillRect(
-              cell.x - cell.clearW * 0.5,
-              cell.y - cell.clearH * 0.5,
-              cell.clearW,
-              cell.clearH
-            );
+      for (let i = 0; i < particles.length; i += 1) {
+        const p = particles[i];
+        const localT = clamp01((assemblyWindow - p.delay) / (1 - p.delay));
+        const pos = computeParticlePosition(p, localT, time);
 
-            const symSeed = getSeed(tick, cell.seed * 89);
-            const char =
-              rowDepth < 0.55
-                ? CODE_SYMBOLS[Math.floor(symSeed * CODE_SYMBOLS.length)]
-                : cell.baseChar;
-            const accent =
-              ACCENT_PALETTE[Math.floor(symSeed * ACCENT_PALETTE.length)];
-            const alpha = Math.min(1, cell.baseAlpha + (1 - rowDepth) * 0.35);
-            ctx.fillStyle = `rgba(${accent[0]}, ${accent[1]}, ${accent[2]}, ${alpha.toFixed(3)})`;
-            ctx.fillText(char, cell.x, cell.y);
-          }
-        }
-      }
+        // Transition smoothly from restrained flight palette to true photo shading,
+        // reducing brightness slightly as overlapping particles settle
+        const colorMix = smoothstep((localT - 0.55) / 0.45);
+        const r = Math.round(p.flyRgb[0] + (p.rgb[0] - p.flyRgb[0]) * colorMix);
+        const g = Math.round(p.flyRgb[1] + (p.rgb[1] - p.flyRgb[1]) * colorMix);
+        const b = Math.round(p.flyRgb[2] + (p.rgb[2] - p.flyRgb[2]) * colorMix);
 
-      // Ongoing subtle character flickering across revealed rows
-      for (let i = 0; i < flickerCells.length; i += 1) {
-        const cell = flickerCells[i];
-        if (cell.y >= revealedHeight - rowStep * 2) {
-          continue;
-        }
-
-        const pulse = Math.sin(time * cell.freq + cell.phase);
-        if (pulse < 0.35 && pulse > -0.65) {
-          continue;
-        }
-
-        ctx.fillStyle = "#000000";
-        ctx.fillRect(
-          cell.x - cell.clearW * 0.5,
-          cell.y - cell.clearH * 0.5,
-          cell.clearW,
-          cell.clearH
+        const settleDamp = localT > 0.7 ? 1 - 0.25 * smoothstep((localT - 0.7) / 0.3) : 1;
+        const flightAlpha = p.flyAlpha * birthFade;
+        const finalAlpha = clamp01(
+          (flightAlpha + (p.baseAlpha - flightAlpha) * colorMix) * settleDamp
         );
 
-        let drawChar = cell.baseChar;
-        if (pulse > 0.72) {
-          const tick = Math.floor(time * 6 + cell.seed * 31);
-          const symIdx = Math.floor(
-            getSeed(tick, cell.seed * 73) * CODE_SYMBOLS.length
-          );
+        let drawChar = p.char;
+        if (localT < 0.88 && (p.seed > 0.50 || localT < 0.35)) {
+          const symIdx = Math.floor(getSeed(tick + i, p.seed * 53) * CODE_SYMBOLS.length);
           drawChar = CODE_SYMBOLS[symIdx];
         }
 
-        let r = cell.rgb[0];
-        let g = cell.rgb[1];
-        let b = cell.rgb[2];
-        let alpha = cell.baseAlpha;
-
-        if (pulse > 0.78) {
-          if (cell.seed > 0.382) {
-            r = 0; g = 255; b = 136; // Neon green glint
-          } else if (cell.seed > 0.368) {
-            r = 255; g = 70; b = 170; // Neon pink glint
-          } else if (cell.seed < 0.354) {
-            r = 180; g = 110; b = 255; // Electric purple glint
-          } else {
-            r = 255; g = 255; b = 255; // Crisp white glint
-          }
-          alpha = Math.min(1, alpha + 0.25);
-        } else if (pulse < -0.65) {
-          alpha = Math.max(0.15, alpha * 0.45);
+        // Crisp analytic motion trail (only while actively moving, zero accumulation)
+        if (localT > 0.04 && localT < 0.88) {
+          const trailT = Math.max(0, localT - 0.035);
+          const trailPos = computeParticlePosition(p, trailT, time);
+          ctx.shadowBlur = 0;
+          ctx.fillStyle = `rgba(${r}, ${g}, ${b}, ${(finalAlpha * 0.24).toFixed(3)})`;
+          ctx.fillText(drawChar, trailPos.x, trailPos.y);
         }
 
-        ctx.fillStyle = `rgba(${r}, ${g}, ${b}, ${alpha.toFixed(3)})`;
-        ctx.fillText(drawChar, cell.x, cell.y);
+        // Small localized glow on selected particles only (never full-canvas fog)
+        if (p.hasGlow && localT < 0.92) {
+          ctx.shadowColor = `rgba(${r}, ${g}, ${b}, 0.42)`;
+          ctx.shadowBlur = 5;
+        } else {
+          ctx.shadowBlur = 0;
+        }
+
+        ctx.fillStyle = `rgba(${r}, ${g}, ${b}, ${finalAlpha.toFixed(3)})`;
+        ctx.fillText(drawChar, pos.x, pos.y);
       }
+
+      ctx.shadowBlur = 0;
+      return;
     }
 
-    // 4. Glowing horizontal scanning line during the reveal phase
-    if (isRevealing) {
-      drawScanningLine(ctx, width, scanY, revealProgress, time);
+    // -----------------------------------------------------------------------
+    // STAGE 2 & 3: SETTLED CRISP PORTRAIT + SUBTLE GLITCH & FLICKERING
+    // -----------------------------------------------------------------------
+    ctx.drawImage(baseCanvas, 0, 0);
+
+    // Subtle flowing cinematic light wave preserving #000000 black shadows
+    const waveShift = (Math.sin(time * 0.8) * 0.5 + 0.5) * height;
+    ctx.save();
+    ctx.globalCompositeOperation = "multiply";
+    const grad = ctx.createLinearGradient(0, waveShift - 540, width, waveShift + 540);
+    grad.addColorStop(0.0, "rgb(205, 212, 222)");
+    grad.addColorStop(0.30, "rgb(185, 240, 212)"); // subtle dark/neon green wave
+    grad.addColorStop(0.52, "rgb(245, 248, 252)"); // crisp balanced highlight
+    grad.addColorStop(0.74, "rgb(235, 195, 220)"); // soft pink wave
+    grad.addColorStop(0.90, "rgb(210, 190, 240)"); // muted purple wave
+    grad.addColorStop(1.0, "rgb(205, 212, 222)");
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, width, height);
+    ctx.restore();
+
+    // Subtle random character flickering
+    ctx.font = `600 ${fontSize}px "JetBrains Mono", "Fira Code", ui-monospace, monospace`;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+
+    for (let i = 0; i < flickerCells.length; i += 1) {
+      const cell = flickerCells[i];
+      const pulse = Math.sin(time * cell.freq + cell.phase);
+      if (pulse < 0.42 && pulse > -0.70) {
+        continue;
+      }
+
+      ctx.fillStyle = "#000000";
+      ctx.fillRect(
+        cell.targetX - cell.clearW * 0.5,
+        cell.targetY - cell.clearH * 0.5,
+        cell.clearW,
+        cell.clearH
+      );
+
+      let drawChar = cell.char;
+      if (pulse > 0.76) {
+        const tick = Math.floor(time * 6 + cell.seed * 31);
+        const symIdx = Math.floor(getSeed(tick, cell.seed * 73) * CODE_SYMBOLS.length);
+        drawChar = CODE_SYMBOLS[symIdx];
+      }
+
+      let r = cell.rgb[0];
+      let g = cell.rgb[1];
+      let b = cell.rgb[2];
+      let alpha = cell.baseAlpha;
+
+      if (pulse > 0.82) {
+        if (cell.seed > 0.376) {
+          r = PALETTE.neonGreen[0]; g = PALETTE.neonGreen[1]; b = PALETTE.neonGreen[2];
+        } else if (cell.seed > 0.362) {
+          r = PALETTE.softPink[0]; g = PALETTE.softPink[1]; b = PALETTE.softPink[2];
+        } else if (cell.seed < 0.350) {
+          r = PALETTE.mutedPurple[0]; g = PALETTE.mutedPurple[1]; b = PALETTE.mutedPurple[2];
+        } else {
+          r = PALETTE.highlightWhite[0]; g = PALETTE.highlightWhite[1]; b = PALETTE.highlightWhite[2];
+        }
+        alpha = Math.min(0.92, alpha + 0.18);
+      } else if (pulse < -0.70) {
+        alpha = Math.max(0.14, alpha * 0.45);
+      }
+
+      ctx.fillStyle = `rgba(${r}, ${g}, ${b}, ${alpha.toFixed(3)})`;
+      ctx.fillText(drawChar, cell.targetX, cell.targetY);
+    }
+
+    drawAmbientParticles(ctx, width, height, ambientParticles, time, deltaTime);
+
+    if (glitchTimer > 0) {
+      const burstStrength = clamp01(glitchTimer / 0.45);
+      drawDigitalGlitch(ctx, width, height, burstStrength, time);
+    } else {
+      const microCycle = time % 8.0;
+      if (microCycle > 7.84) {
+        drawDigitalGlitch(ctx, width, height, 0.32, time);
+      }
     }
   }
 
   global.PortraitRenderer = {
     createPortraitData,
-    resetRainDrops,
+    randomizeParticleStarts,
     renderAnimatedFrame,
   };
 })(window);

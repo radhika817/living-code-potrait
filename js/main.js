@@ -1,14 +1,15 @@
 /**
- * Living Code Portrait — Cinematic Sequence & Reel Controller
- * Coordinates the 0 -> 1 top-to-bottom code reveal, post-reveal living code
- * animation, Play / Pause / Restart controls, Reveal Speed, Animation Speed,
- * Brightness, Density, editable Reel text overlay, and 1080 x 1920 Video Export.
+ * Living Code Portrait — Particle Transformation Studio Controller
+ * Manages photo loading, Particle-to-ASCII assembly (0 -> 1), arrival glitch,
+ * living code effects, Play Transformation / Pause / Replay controls, sliders,
+ * and 1920 x 1080 Canvas Video Export.
  */
 
 (function () {
   "use strict";
 
   const DEFAULT_PHOTO_PATH = "input/myphoto.jpg";
+  const GLITCH_DURATION_SEC = 0.45;
 
   const canvas = document.getElementById("portraitCanvas");
   const emptyState = document.getElementById("emptyState");
@@ -16,8 +17,8 @@
   const uploadBtnLabel = document.querySelector('label[for="photoUpload"]');
   const fileNameDisplay = document.getElementById("fileNameDisplay");
 
-  const revealSpeedSlider = document.getElementById("revealSpeedSlider");
-  const revealSpeedValue = document.getElementById("revealSpeedValue");
+  const transformSpeedSlider = document.getElementById("transformSpeedSlider");
+  const transformSpeedValue = document.getElementById("transformSpeedValue");
   const speedSlider = document.getElementById("speedSlider");
   const speedValue = document.getElementById("speedValue");
   const brightnessSlider = document.getElementById("brightnessSlider");
@@ -42,9 +43,10 @@
   let animationFrameId = null;
   let lastTimestamp = null;
 
-  // Core animation sequence state
-  let revealProgress = 0;  // 0 -> 1 (top-to-bottom reveal)
-  let animationTime = 0;   // Continuous time for rain, waves, flicker
+  // Transformation state
+  let transformProgress = 0; // 0 -> 1 (floating swarm -> eased particle assembly)
+  let animationTime = 0;     // Continuous clock for float, flicker, waves
+  let glitchTimer = 0;       // Countdown (seconds) when face finishes assembling
 
   function formatDuration(totalSeconds) {
     const mins = String(Math.floor(totalSeconds / 60)).padStart(2, "0");
@@ -93,15 +95,16 @@
       return;
     }
 
+    const pct = Math.round(transformProgress * 100);
     if (!isPlaying) {
-      const pct = Math.round(revealProgress * 100);
       updateStatus(`Paused (${pct}%) • ${portraitData.totalChars.toLocaleString()} chars`);
       return;
     }
 
-    if (revealProgress < 1) {
-      const pct = Math.round(revealProgress * 100);
-      updateStatus(`Revealing ${pct}% • ${portraitData.totalChars.toLocaleString()} chars`);
+    if (transformProgress < 1) {
+      updateStatus(
+        `Assembling ${pct}% • ${portraitData.particles.length.toLocaleString()} particles`
+      );
     } else {
       updateStatus(`Living Code • ${portraitData.totalChars.toLocaleString()} chars`);
     }
@@ -148,12 +151,12 @@
   }
 
   /**
-   * Default Reveal Speed (50%) completes the full portrait reveal in ~5.4 seconds.
-   * Range: ~8.5s (1%) down to ~2.2s (100%).
+   * Default Transformation Speed (50%) completes assembly in ~5.6 seconds.
+   * Range: ~9.5s (1%) down to ~2.5s (100%).
    */
-  function getRevealDurationSeconds() {
-    const raw = Number(revealSpeedSlider ? revealSpeedSlider.value : 50);
-    return 8.5 - ((raw - 1) / 99) * 6.3;
+  function getTransformDurationSeconds() {
+    const raw = Number(transformSpeedSlider ? transformSpeedSlider.value : 50);
+    return 9.5 - ((raw - 1) / 99) * 7.0;
   }
 
   function getSpeedMultiplier() {
@@ -174,9 +177,10 @@
       return;
     }
     window.PortraitRenderer.renderAnimatedFrame(canvas, portraitData, {
-      revealProgress,
+      transformProgress,
       animationTime,
       deltaTime,
+      glitchTimer,
     });
   }
 
@@ -204,26 +208,42 @@
     const animDelta = rawDelta * getSpeedMultiplier();
     animationTime += animDelta;
 
-    const wasRevealing = revealProgress < 1;
-    if (wasRevealing) {
-      revealProgress = Math.min(1, revealProgress + rawDelta / getRevealDurationSeconds());
+    const wasAssembling = transformProgress < 1;
+    if (wasAssembling) {
+      transformProgress = Math.min(
+        1,
+        transformProgress + rawDelta / getTransformDurationSeconds()
+      );
+      if (transformProgress >= 1) {
+        glitchTimer = GLITCH_DURATION_SEC;
+      }
+    } else if (glitchTimer > 0) {
+      glitchTimer = Math.max(0, glitchTimer - rawDelta);
     }
 
     renderFrameWithDelta(animDelta);
 
-    if (wasRevealing || Math.floor(animationTime * 4) !== Math.floor((animationTime - animDelta) * 4)) {
+    if (
+      wasAssembling ||
+      Math.floor(animationTime * 4) !== Math.floor((animationTime - animDelta) * 4)
+    ) {
       updateLivePlaybackStatus();
     }
 
     animationFrameId = requestAnimationFrame(animationLoop);
   }
 
-  function resetSequenceState() {
-    revealProgress = 0;
+  function resetTransformationState() {
+    transformProgress = 0;
     animationTime = 0;
+    glitchTimer = 0;
     lastTimestamp = null;
-    if (portraitData && window.PortraitRenderer) {
-      window.PortraitRenderer.resetRainDrops(portraitData);
+    if (portraitData && canvas && window.PortraitRenderer) {
+      window.PortraitRenderer.randomizeParticleStarts(
+        portraitData,
+        canvas.width,
+        canvas.height
+      );
     }
   }
 
@@ -237,13 +257,14 @@
   }
 
   /**
-   * Play starts the reveal sequence from the beginning (or resumes if paused).
+   * Play Transformation resumes if paused, or starts fresh from progress = 0.
    */
   function handlePlayClick() {
     if (!portraitData) return;
 
     if (!isPaused) {
-      resetSequenceState();
+      resetTransformationState();
+      clearCanvas();
       renderFrameWithDelta(0);
     }
     startLoop();
@@ -262,14 +283,15 @@
   }
 
   /**
-   * Restart always repeats the top-to-bottom reveal from progress = 0.
+   * Replay always randomizes particles and repeats assembly from black screen.
    */
-  function handleRestartClick() {
+  function handleReplayClick() {
     if (isRecordingActive() || !portraitData) {
       return;
     }
 
-    resetSequenceState();
+    resetTransformationState();
+    clearCanvas();
     renderFrameWithDelta(0);
     startLoop();
   }
@@ -285,10 +307,6 @@
     }
   }
 
-  /**
-   * Export records the full sequence from black screen + code rain + reveal
-   * through the final living portrait at 1920 x 1080.
-   */
   function handleExportClick() {
     if (!portraitData || !canvas) {
       setExportStatus("Load a portrait before exporting.", "is-error");
@@ -306,8 +324,9 @@
       return;
     }
 
-    // Restart sequence from 0 so the exported video captures the full reveal
-    resetSequenceState();
+    // Start fresh from black screen so full particle assembly is recorded
+    resetTransformationState();
+    clearCanvas();
     startLoop();
     renderFrameWithDelta(0);
 
@@ -316,7 +335,7 @@
         setExportButtonAppearance(true, 0);
         updateControlStates();
         setExportStatus(
-          `Recording 1920×1080 (${info.extension.toUpperCase()}) — click Stop after reveal`,
+          `Recording 1920×1080 (${info.extension.toUpperCase()}) — click Stop after assembly`,
           "is-recording"
         );
         updateStatus("● Recording 00:00 • 1920×1080", true);
@@ -350,14 +369,14 @@
     }
   }
 
-  function rebuildPortrait(restartReveal) {
+  function rebuildPortrait(restartTransformation) {
     if (!currentImage || !canvas || !window.PortraitRenderer) {
       return;
     }
 
     const density = getDensityPercent();
     const brightness = getBrightnessPercent();
-    const existingRain = portraitData ? portraitData.rainDrops : null;
+    const existingAmbient = portraitData ? portraitData.ambientParticles : null;
 
     try {
       portraitData = window.PortraitRenderer.createPortraitData(
@@ -366,12 +385,13 @@
         canvas.height,
         density,
         brightness,
-        existingRain
+        existingAmbient
       );
       hideStageMessage();
 
-      if (restartReveal) {
-        resetSequenceState();
+      if (restartTransformation) {
+        resetTransformationState();
+        clearCanvas();
         renderFrameWithDelta(0);
         startLoop();
       } else {
@@ -395,7 +415,7 @@
       if (error && error.name === "SecurityError") {
         showStageMessage(
           "Local Server Required",
-          "Run a local server (e.g. python3 -m http.server) or use Upload Photo."
+          "Run a local server (e.g. python3 -m http.server) or use Upload Photograph."
         );
         updateStatus("Pixel Read Blocked (file://)");
       } else {
@@ -492,9 +512,9 @@
     photoUpload.value = "";
   }
 
-  function handleRevealSpeedInput() {
-    if (revealSpeedValue && revealSpeedSlider) {
-      revealSpeedValue.textContent = `${revealSpeedSlider.value}%`;
+  function handleTransformSpeedInput() {
+    if (transformSpeedValue && transformSpeedSlider) {
+      transformSpeedValue.textContent = `${transformSpeedSlider.value}%`;
     }
   }
 
@@ -528,9 +548,9 @@
     clearCanvas();
     updateControlStates();
 
-    if (revealSpeedSlider && revealSpeedValue) {
-      revealSpeedValue.textContent = `${revealSpeedSlider.value}%`;
-      revealSpeedSlider.addEventListener("input", handleRevealSpeedInput);
+    if (transformSpeedSlider && transformSpeedValue) {
+      transformSpeedValue.textContent = `${transformSpeedSlider.value}%`;
+      transformSpeedSlider.addEventListener("input", handleTransformSpeedInput);
     }
 
     if (speedSlider && speedValue) {
@@ -555,7 +575,7 @@
       pauseBtn.addEventListener("click", handlePauseClick);
     }
     if (restartBtn) {
-      restartBtn.addEventListener("click", handleRestartClick);
+      restartBtn.addEventListener("click", handleReplayClick);
     }
     if (exportBtn) {
       exportBtn.addEventListener("click", handleExportClick);

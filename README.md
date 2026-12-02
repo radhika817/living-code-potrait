@@ -80,3 +80,4 @@ This project requires no build step and deploys directly as a static site:
 - Vanilla JavaScript (ES6)
 - HTML5 Canvas 2D API
 - `HTMLCanvasElement.captureStream()` & `MediaRecorder` API
+

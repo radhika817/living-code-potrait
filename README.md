@@ -1,5 +1,7 @@
 # Living Code Portrait
 
+**Live Demo:** https://living-code-potrait.vercel.app/
+
 An interactive, pure-browser desktop studio built with **HTML, CSS, JavaScript, and the HTML Canvas API** that transforms your own photograph into an animated ASCII/code-art portrait.
 
 Instead of generating an AI face, the app reads the actual pixel brightness of your uploaded photo, maps every region to programming characters (`0`, `1`, `@`, `#`, `%`, `&`, `*`, `+`, `=`, and punctuation), and assembles your face through a cinematic **Particle-to-ASCII Transformation**.
@@ -63,13 +65,11 @@ Then open **http://localhost:8000** in Chrome, Edge, or Firefox.
 
 ---
 
-## Deploy (GitHub Pages)
+## Deploy
 
-This project requires no build step and deploys directly as a static site:
+Live deployment: https://living-code-potrait.vercel.app/
 
-1. Push the repository to GitHub.
-2. Go to **Settings → Pages** in your GitHub repository.
-3. Under **Source**, choose **Deploy from a branch**, select **`master`** and **`/ (root)`**, and click **Save**.
+This project requires no build step and deploys directly as a static site on **Vercel**, **GitHub Pages**, **Netlify**, or **Cloudflare Pages** (publish directory: `.` / root).
 
 ---
 
